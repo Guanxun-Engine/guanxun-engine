@@ -806,7 +806,8 @@ class NewsSummaryTest(unittest.TestCase):
             }
         ]
 
-        def fake_fetch(row):
+        def fake_fetch(row, timeout=12, country_code=None):
+            # 2026-12-25 起补水调用带 country_code（付费墙镜像恢复按国家分派）。
             return {
                 'original_article_url': 'https://news.google.com/rss/articles/ebay-live',
                 'resolved_article_url': 'https://example.com/ebay-live',

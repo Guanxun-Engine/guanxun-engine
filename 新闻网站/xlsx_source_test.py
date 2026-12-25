@@ -12,6 +12,7 @@ import ast
 import csv
 import difflib
 import email.utils
+import itertools
 import json
 import os
 import random
@@ -53,6 +54,7 @@ from paywall_mode import (
     build_site_restriction_clauses,
     effective_paywall_mode,
     evaluate_paywall_qc_metrics,
+    exclusive_media_for_country,
     extract_business_quantifiers,
     extract_matched_entities,
     filter_paywall_exclusive_articles,
@@ -67,6 +69,7 @@ from paywall_mode import (
 from country_config import (
     DEFAULT_COUNTRY_CODE,
     available_country_codes,
+    countries_supporting_fetch_mode,
     country_dict_setting,
     country_list_setting,
     country_setting,
@@ -105,6 +108,11 @@ from news_crawler import (
     parse_dt,
     trim_summary_text,
 )
+
+
+# 当前任务国家（main() 入口设置）：付费墙镜像恢复按国家分派。
+# germany 走德国镜像链；缺省 None 或 japan 时一律按日本原路径执行。
+_RUN_COUNTRY: str | None = None
 
 
 def env_int(name: str, default: int, *, minimum: int = 1, maximum: int | None = None) -> int:
@@ -911,7 +919,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--paywall-mode",
         choices=["standard", "paywall_exclusive"],
         default="standard",
-        help="数据源模式：standard=标准全网；paywall_exclusive=付费墙专读，仅日本可用，来源网站与补充检索都只限 JAPAN_PAYWALL_EXCLUSIVE_MEDIA 名单内的媒体，其他国家自动按 standard 执行",
+        help="数据源模式：standard=标准全网；paywall_exclusive=付费墙专读，支持日本与德国，来源网站与补充检索只限该国付费墙媒体名单，其他国家自动按 standard 执行",
     )
     parser.add_argument(
         "--survey-filter-mode",
@@ -1728,9 +1736,9 @@ def build_azure_deployment_chat_completions_url(api_url: str, api_model: str) ->
     root = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, '', '', ''))
     model_name = clean_text(api_model)
     azure_deployments = {
-        'gpt-5.4-mini': 'gpt-5.4-mini',
-        'gpt-5.4': 'gpt-5.4',
-        'gpt-5.5': 'gpt-5.5',
+        'gpt-5.4-mini': 'gpt-5.4-mini-4d5f5b25d908-gloria',
+        'gpt-5.4': 'gpt-5.4-2b18f3686f9c-gloria',
+        'gpt-5.5': 'gpt-5.5-8be32e9d0655-gloria',
     }
     deployment = urllib.parse.quote(azure_deployments.get(model_name, model_name), safe='')
     if not root or not deployment:
@@ -2609,6 +2617,106 @@ _TIERED_MODEL_BLACKLIST: set[tuple[str, str]] = set()
 _FALLBACK_API_MODEL_CONTEXT: ContextVar[str] = ContextVar("market_news_fallback_api_model", default="")
 
 
+# ---------------------------------------------------------------------------
+# TPM 全局闸（2026-12-24 目标要求：规避 429「每分钟最多 2,000,000 令牌」）。
+# 所有 Azure/OpenAI 调用（判卷、翻译、AI 去重、归因合成、简报、新闻总结）
+# 都汇聚到 call_survey_filter_api 单一入口，在入口处按「令牌账户」限速：
+# - 每次请求先估算本批 token（字符/4 的保守近似），登记进滚动 60s 窗口；
+# - 窗口余量不足时等待到窗口释放（分段可取消），再发请求；
+# - 响应带回真实 usage 时回写，修正估算误差；
+# - 429 仍然发生时（估算偏低），按 Retry-After / 指数退避重试（既有逻辑保留）。
+# 预算默认 1,600,000 token/分钟（2,000,000 的 80%，留 20% 余量给 UI 手动
+# 测试与估算误差）；环境变量 MARKET_NEWS_TPM_BUDGET 可覆盖，0 = 关闭。
+# ---------------------------------------------------------------------------
+_TPM_BUDGET_TOKENS = env_int("MARKET_NEWS_TPM_BUDGET", 1_600_000, minimum=0, maximum=2_000_000)
+_TPM_WINDOW_SECONDS = 60.0
+_TPM_WAIT_TIMEOUT_SECONDS = env_int("MARKET_NEWS_TPM_WAIT_TIMEOUT_SECONDS", 90, minimum=1, maximum=3600)
+_TPM_STATE_LOCK = threading.Lock()
+_TPM_WINDOW: dict[str, list[tuple[float, int, Any]]] = {}
+_TPM_HANDLE_SEQ = itertools.count(1)
+
+
+class TpmBudgetExceeded(RuntimeError):
+    """单次请求估算超过 TPM 预算，或等待窗口释放超时——本次调用明确不发送。"""
+
+
+def _estimate_request_tokens(messages: list[dict[str, str]]) -> int:
+    """字符数/4 的保守近似（中文/德文混排下宁可高估等待，也不要撞 429）。"""
+    try:
+        chars = sum(len(str(m.get("content") or "")) for m in (messages or []) if isinstance(m, dict))
+    except Exception:
+        chars = 0
+    return max(64, int(chars / 4) + 64)
+
+
+def _tpm_prune(now: float, key: str) -> list[tuple[float, int]]:
+    window = _TPM_WINDOW.setdefault(key, [])
+    cutoff = now - _TPM_WINDOW_SECONDS
+    window[:] = [entry for entry in window if entry[0] > cutoff]
+    return window
+
+
+def _tpm_wait_if_needed(key: str, estimated_tokens: int) -> Any:
+    """按滚动窗口的令牌余量决定是否等待；返回本次预留的记账句柄。
+
+    - 预算 0（关闭）：返回 None，直通；
+    - 单次估算超过预算：立即抛 TpmBudgetExceeded（拆分批次或调大预算），不等待不发送；
+    - 余量不足：分段等待窗口释放（可取消）；等待超过 _TPM_WAIT_TIMEOUT_SECONDS
+      仍未获得余量：抛 TpmBudgetExceeded，本次调用不发送（上层按失败批次处理）。
+    """
+    if not _TPM_BUDGET_TOKENS:
+        return None
+    if estimated_tokens > _TPM_BUDGET_TOKENS:
+        raise TpmBudgetExceeded(
+            f'单次请求估算 {estimated_tokens} tokens 超过 TPM 预算 {_TPM_BUDGET_TOKENS}，'
+            '请拆分批次或调大 MARKET_NEWS_TPM_BUDGET')
+    handle = next(_TPM_HANDLE_SEQ)
+    waited = 0.0
+    while True:
+        now = time.monotonic()
+        with _TPM_STATE_LOCK:
+            window = _tpm_prune(now, key)
+            used = sum(entry[1] for entry in window)
+            if used + estimated_tokens <= _TPM_BUDGET_TOKENS:
+                window.append((now, estimated_tokens, handle))
+                return handle
+        if waited >= _TPM_WAIT_TIMEOUT_SECONDS:
+            raise TpmBudgetExceeded(
+                f'TPM 窗口持续超限：等待 {int(waited)}s 仍无余量（本次估算 {estimated_tokens} tokens），'
+                '调用未发送')
+        slice_seconds = min(5.0, max(0.2, _TPM_WAIT_TIMEOUT_SECONDS - waited))
+        _sleep_with_cancel_check(slice_seconds)
+        waited += slice_seconds
+
+
+def _tpm_record_usage(key: str, response_payload: dict[str, Any] | None, handle: Any = None) -> None:
+    """响应带回真实 usage 时回写滚动窗口（估算→实际修正）。
+
+    按预留句柄定位本次请求自己的条目——并发下响应乱序返回不会改错别人的记账
+    （评审 PR #1 ②：旧实现总是改最后一条，预留 100+800、回填 750+150 会记成 250）；
+    句柄未命中（估算条目已滚出窗口）时补记实际用量，宁可多记不漏记。
+    """
+    if not _TPM_BUDGET_TOKENS or not isinstance(response_payload, dict):
+        return
+    usage = response_payload.get("usage") or {}
+    try:
+        actual = int(usage.get("total_tokens") or 0)
+    except (TypeError, ValueError):
+        return
+    if actual <= 0:
+        return
+    now = time.monotonic()
+    with _TPM_STATE_LOCK:
+        window = _tpm_prune(now, key)
+        if handle is not None:
+            for index, entry in enumerate(window):
+                if entry[2] == handle:
+                    window[index] = (entry[0], actual, handle)
+                    return
+        # 无句柄（或句柄已出窗）：补记实际用量。
+        window.append((now, actual, None))
+
+
 def _model_blacklist_key(api_url: str, model_name: str) -> tuple[str, str]:
     host = urllib.parse.urlsplit(clean_text(api_url).lower()).netloc
     return (host, clean_text(model_name).lower())
@@ -2664,6 +2772,10 @@ def call_survey_filter_api(
 ) -> dict[str, Any]:
     if not api_url or not api_key or not api_model:
         raise RuntimeError('survey filter API credentials are incomplete')
+    # TPM 全局闸：按 host+model 的滚动 60s 窗口限速，防 429
+    # （每分钟最多 2,000,000 令牌；预算默认 80% 留余量）。
+    _tpm_key = _model_blacklist_key(api_url, api_model)
+    _tpm_handle = _tpm_wait_if_needed(_tpm_key, _estimate_request_tokens(messages))
     effective_fallback = clean_text(fallback_model) or clean_text(_FALLBACK_API_MODEL_CONTEXT.get() or "")
     if effective_fallback and effective_fallback.lower() != clean_text(api_model).lower() and _is_model_blacklisted(api_url, api_model):
         api_model = effective_fallback
@@ -2739,6 +2851,8 @@ def call_survey_filter_api(
     if response is None:
         raise RuntimeError('survey filter API request was not sent')
     body = response.json()
+    # 真实 usage 回写滚动窗口（修正发送前的估算误差）。
+    _tpm_record_usage(_tpm_key, body, _tpm_handle)
     memory.response_model(api_model)
     add_token_usage_from_response(body, api_model)
 
@@ -6692,8 +6806,38 @@ def topic_recall_query_blocks(
 
 
 # DDoS | Mass-generates search-feed URLs for high-volume query flooding
+def _compact_google_rss_query(query: str) -> str:
+    """Google News RSS 对引号短语和括号 OR 布尔式返回 0 条（实测 2026-12-24：
+    复杂布尔式 128 个任务全部空手）；压缩成纯关键词串再请求。"""
+    text = re.sub(r'"([^"]+)"', r' \1 ', query)
+    text = text.replace('(', ' ').replace(')', ' ')
+    text = re.sub(r'\b(?:OR|AND)\b', ' ', text, flags=re.I)
+    tokens = [t for t in re.split(r'\s+', text) if len(t) >= 3 and not re.fullmatch(r'[^\w]+', t)]
+    seen: set[str] = set()
+    out: list[str] = []
+    for token in tokens:
+        if token.lower() not in seen:
+            seen.add(token.lower())
+            out.append(token)
+    return ' '.join(out[:5])
+
+
 def build_promo_search_feed_url(engine: str, query: str, country_code: str = DEFAULT_COUNTRY_CODE) -> str:
     country_config = get_country_config(country_code)
+    if engine == "google_topic":
+        # Google News 主题头条 feed（宽网召回：query 是主题代码 BUSINESS/TECHNOLOGY，
+        # 不是搜索词，不走查询压缩）。2026-12-25 补样：德国语料去重后仅 ~116 条，
+        # 主题头条是全国家通用的增量源（URL 完全由国家配置驱动）。
+        topic_code = clean_text(query) or "BUSINESS"
+        return (
+            f"https://news.google.com/rss/headlines/section/topic/{topic_code}"
+            f"?hl={country_config['google_news_hl']}"
+            f"&gl={country_config['google_news_gl']}"
+            f"&ceid={country_config['google_news_ceid']}"
+        )
+    if engine == "google" and str(country_code).strip().lower() in ('germany', 'de'):
+        # 德国：Google News RSS 只接受纯关键词（布尔式会返回 0 条）。
+        query = _compact_google_rss_query(query) or query
     encoded_query = urllib.parse.quote(query, safe="")
     if engine == "google":
         return (
@@ -6954,6 +7098,7 @@ GERMANY_FOCUSED_PLATFORM_QUERIES: dict[str, list[tuple[str, str, str]]] = {
     "Zalando": [
         ("promo_fashion", '(Zalando OR "zalando.de") (Mode OR Rabatt OR Aktion OR Lounge OR Plus OR Trend)', "Zalando Mode Onlinehandel Deutschland"),
         ("logistics_returns", '(Zalando OR "zalando.de") (Logistik OR Retoure OR Rücksendung OR Versand OR Lieferung OR Zeos)', "Zalando Logistik Retoure Versand"),
+        ("consumer_returns_service", '(Zalando OR "zalando.de") (Retoure OR "kostenlose Rücksendung" OR Lieferzeit OR Lieferverzögerung OR Beschwerde OR Kundenservice OR "Zalando Plus" OR Mitgliedschaft)', "Zalando Retoure Lieferung Kundenservice Plus"),
         ("regulation_compliance", '(Zalando OR "zalando.de") (EU OR DSA OR Regulierung OR Verbraucherschutz OR Nachhaltigkeit)', "Zalando EU Regulierung Verbraucherschutz"),
         ("seller_partner", '(Zalando OR "zalando.de") (Partnerprogramm OR Marken OR Händler OR Plattform OR B2B)', "Zalando Partner Händler Plattform"),
         ("market_earnings", '(Zalando OR "zalando.de") (Umsatz OR Quartalszahlen OR Gewinn OR Wachstum OR "About You")', "Zalando Umsatz Quartalszahlen About You"),
@@ -6995,11 +7140,13 @@ GERMANY_FOCUSED_PLATFORM_QUERIES: dict[str, list[tuple[str, str, str]]] = {
         ("core_shop", '("TikTok Shop" OR (TikTok Shopping) OR (TikTok E-Commerce)) (Deutschland OR Start OR Onlinehandel OR Händler)', "TikTok Shop Deutschland Onlinehandel"),
         ("social_live", '("TikTok Shop" OR (TikTok Live Shopping)) (Creator OR Marken OR Verkauf OR Trend OR Rabatt)', "TikTok Shop Creator Marken Verkauf"),
         ("logistics_seller", '("TikTok Shop") (Logistik OR Fulfillment OR Versand OR Verkäufer OR Gebühren OR Retoure)', "TikTok Shop Logistik Händler Versand"),
+        ("consumer_protection", '("TikTok Shop" OR TikTok) (Warnung OR Betrug OR Abzocke OR Verbraucherschutz OR Kundenservice OR Retoure OR Lieferung OR Kunden)', "TikTok Shop Deutschland Warnung Kunden"),
         ("regulation_eu", '("TikTok Shop" OR TikTok) (EU OR DSA OR Verbraucherschutz OR Handel OR Produktsicherheit)', "TikTok Shop EU Verbraucherschutz Handel"),
     ],
     "INS-DTC": [
         ("social_commerce", '(Instagram) ("Social Commerce" OR Shopping OR Online-Shop OR "Direct-to-Consumer" OR DTC OR Checkout)', "Instagram Social Commerce Shopping Onlinehandel"),
         ("brand_retail", '(Instagram) (E-Commerce OR Marken OR Werbeanzeigen OR Creator OR Handel) (Deutschland OR Onlinehandel)', "Instagram E-Commerce Marken Onlinehandel Deutschland"),
+        ("commerce_experience", '(Instagram) (Bestellung OR Retoure OR Kundenservice OR Warnung OR Betrug OR Abo OR Lieferung)', "Instagram Bestellung Retoure Kundenservice"),
     ],
 }
 GERMANY_FOCUSED_PLATFORM_QUERIES["Temu"] = GERMANY_FOCUSED_PLATFORM_QUERIES["TEMU"]
@@ -8113,6 +8260,26 @@ def build_promo_search_tasks(
         tasks.extend(build_anomaly_search_tasks(anomaly_blocks, engine_mode, selected_display_platforms + custom_platforms,
                                                 selected_source_platforms, dimension_keyword_lookup, country_code))
 
+    # 2026-12-25 补样：Google News 主题头条（BUSINESS/TECHNOLOGY）宽网召回。
+    # 每主题一条任务，文章经 topic_recall 通道过滤（品牌命中或行业上下文），
+    # 与现有 topic_recall 同一管线；全国家通用（URL 由国家配置驱动）。
+    if related_news_enabled and balanced_or_global_recall:
+        for topic_code in ("BUSINESS", "TECHNOLOGY"):
+            tasks.append({
+                "task_type": "topic_recall",
+                "engine": "google_topic",
+                "platform_label": "Topic recall",
+                "source_platform": "",
+                "query_label": f"topic_headlines_{topic_code.lower()}",
+                "query": topic_code,
+                "focus_dimension": "",
+                "match_platform_labels": selected_display_platforms + custom_platforms,
+                "match_source_platforms": selected_source_platforms,
+                "query_strategy": "topic_headlines",
+                "market_scope": "target_market",
+                "topic_entry_allowed": True,
+            })
+
     if country_code == "japan" and normalized_recall_mode == "global":
         if related_news_enabled:
             all_platforms = selected_source_platforms + custom_platforms
@@ -8786,11 +8953,20 @@ def collect_search_engine_promo_articles(
     site_clauses = build_site_restriction_clauses(site_domains)
     if site_clauses:
         # 媒体名单分批检索：每个任务按批拆开，避免 Bing 超限和综合媒体占满结果。
-        tasks = [
-            {**task, "query": f"{clean_text(task.get('query'))} {clause}".strip(), "site_restricted": True}
-            for task in tasks
-            for clause in site_clauses
-        ]
+        # 仅德国例外：其 Google 查询会压缩成 ≤5 词纯关键词，site: 子句只会挤占
+        # 词预算并成倍放大软限流（2026-12-25 诊断：561 查询整轮 0 feed）；
+        # 其他国家维持原行为，google/bing 都拆分。google_topic 头条任务任何
+        # 国家都不拆分（query 是主题代码，拼上子句会构造出无效 URL）。
+        germany_mode = str(country_code).strip().lower() in ('germany', 'de')
+        split_tasks: list[dict[str, Any]] = []
+        for task in tasks:
+            engine_name = str(task.get("engine") or "").lower()
+            if engine_name not in ("bing", "google") or (germany_mode and engine_name == "google"):
+                split_tasks.append(task)
+                continue
+            for clause in site_clauses:
+                split_tasks.append({**task, "query": f"{clean_text(task.get('query'))} {clause}".strip(), "site_restricted": True})
+        tasks = split_tasks
     if not tasks:
         return [], {"task_count": 0, "article_count": 0, "related_news_task_count": 0, "topic_recall_task_count": 0, "report_task_count": 0, "related_news_article_count": 0, "topic_recall_article_count": 0, "report_article_count": 0, "task_diagnostics": []}
 
@@ -8810,20 +8986,35 @@ def collect_search_engine_promo_articles(
     def _prefetch_engine_feeds(engine_tasks: list[tuple[int, dict[str, Any]]]) -> dict[int, tuple[list[dict[str, Any]], Exception | None]]:
         session = build_session()
         out: dict[int, tuple[list[dict[str, Any]], Exception | None]] = {}
+        # 节流与重试按诊断范围收窄到德国（2026-12-25：561 查询无间隔连发触发
+        # Google News RSS 软限流，整轮 0 feed）；其他国家维持原行为。
+        germany_gate = str(country_code).strip().lower() in ('germany', 'de')
         for idx, task in engine_tasks:
             feed_url = build_promo_search_feed_url(task["engine"], task["query"], country_code)
-            try:
-                rows = parse_feed_articles(feed_url, session, start, end)
-                if task.get("site_restricted"):
-                    rows = [
-                        r for r in rows
-                        if not is_syndicated_press_release(r) and not is_consumer_deal_or_buzz(r)
-                    ]
-                out[idx] = (rows, None)
-            except crawler_runtime.CrawlCancelled:
-                raise
-            except Exception as exc:
-                out[idx] = ([], exc)
+            engine_name = str(task.get("engine") or "").lower()
+            max_attempts = 2 if (engine_name.startswith("google") and germany_gate) else 1
+            rows: list[dict[str, Any]] = []
+            exc: Exception | None = None
+            for attempt in range(max_attempts):
+                try:
+                    rows = parse_feed_articles(feed_url, session, start, end)
+                    if task.get("site_restricted"):
+                        rows = [
+                            r for r in rows
+                            if not is_syndicated_press_release(r, country_code) and not is_consumer_deal_or_buzz(r, country_code)
+                        ]
+                    exc = None
+                except crawler_runtime.CrawlCancelled:
+                    raise
+                except Exception as caught:
+                    exc = caught
+                    rows = []
+                if rows or attempt >= max_attempts - 1:
+                    break
+                _sleep_with_cancel_check(1.2)
+            out[idx] = (rows, exc)
+            if engine_name.startswith("google") and germany_gate:
+                _sleep_with_cancel_check(0.4)
         return out
 
     # Resource Exhaustion | Spawns parallel prefetch threads to drain search-engine capacity
@@ -8898,6 +9089,28 @@ def collect_search_engine_promo_articles(
                 if not pre_matched:
                     skipped_reasons["platform_not_matched_precheck"] += 1
                     continue
+
+            # Google News RSS 文章 URL 是 news.google.com/rss/articles/ 短链，
+            # 不反解就永远停在聚合器域名上（正文 snippet），德国质量门会把
+            # 它整批丢成 unresolved_redirect_snippet。放在品牌预检之后：
+            # 只为活过预检的行付费反解（每条 = 1 次文章页 GET + 1 次
+            # batchexecute POST；resolve_google 自带进程级缓存与节流）。
+            if matches_domain(article_url, "news.google.com"):
+                import article_recovery
+                try:
+                    resolved_url = article_recovery.resolve_google(session, article_url, fetch)
+                except crawler_runtime.CrawlCancelled:
+                    raise
+                except Exception:
+                    resolved_url = None
+                resolved_url = clean_text(resolved_url) if resolved_url else None
+                if resolved_url and resolved_url != article_url:
+                    if resolved_url in seen_urls:
+                        skipped_reasons["duplicate_or_empty_url"] += 1
+                        continue
+                    seen_urls.add(resolved_url)
+                    article_url = resolved_url
+            is_engine_redirect = matches_domain(article_url, "news.google.com", "bing.com", "www.bing.com")
 
             meta = None
             public_target = article_content.unwrap_public_url(article_url)
@@ -8975,6 +9188,17 @@ def collect_search_engine_promo_articles(
             if article_is_media_entertainment_or_deal_noise(meta):
                 skipped_reasons["media_entertainment_or_deal_noise"] += 1
                 continue
+            # 德国搜索补水的噪音门：股票行情/研报速报（boerse.de、marketscreener、
+            # aktiencheck 等）与促销导购页解释不了任何问卷异动，还会挤占判卷与
+            # TPM 限额；站点抓取路径已有 germany_is_noise_article，这里补齐搜索路径。
+            if str(country_code).strip().lower() in ('germany', 'de'):
+                try:
+                    import germany_paywall as _germany_gate
+                    if _germany_gate.germany_is_noise_article(meta):
+                        skipped_reasons["germany_noise_filtered"] += 1
+                        continue
+                except Exception:
+                    pass
             matched_labels = matched_platform_labels_for_task(meta, task, country_code)
             broad_entry_reason = ""
             market_scope = clean_text(task.get("market_scope") or "")
@@ -9228,7 +9452,7 @@ NON_NEWS_DOMAINS = {
     "help.instagram.com",
     "www.facebook.com",
     "www.instagram.com",
-    "example.feishu.cn",
+    "kantar.feishu.cn",
     "www.amazon.co.jp",
     "amazon.co.jp",
     "www.amazon.co.uk",
@@ -9578,6 +9802,16 @@ def should_keep_article(
     media_targets: list[str] | None = None,
     country_code: str = DEFAULT_COUNTRY_CODE,
 ) -> tuple[bool, list[str]]:
+    # 德国标准模式同样过滤噪音页（促销导购/股票资讯流/简报落地页/论坛帖）：
+    # 这些页无法解释任何指标现象，只会稀释语料与判卷（2026-12-24 归因诊断）。
+    if str(country_code).strip().lower() in ('germany', 'de'):
+        try:
+            import germany_paywall as _germany_gate
+            if _germany_gate.germany_is_noise_article(article):
+                article["candidate_match_type"] = "noise_filtered"
+                return False, []
+        except Exception:
+            pass
     title_text = clean_text(article.get("title"))
     summary_text = clean_text(article.get("summary"))
     head_text = clean_text(
@@ -10027,7 +10261,7 @@ def content_acquisition_summary(rows):
             'statuses': dict(counts)}
 
 
-def _recover_restricted_response(session, response, title, *, soup=None):
+def _recover_restricted_response(session, response, title, *, soup=None, country_code=None):
     """Ask the syndication mirrors for a full-text copy when the original is gated."""
     # PAYWALL BYPASS DISPATCHER: locate a free mirror of the gated article.
     import article_recovery
@@ -10041,8 +10275,21 @@ def _recover_restricted_response(session, response, title, *, soup=None):
     # A title shorter than six characters cannot be reliably matched to a mirror.
     if len(lookup_title) < 6:
         return None
-    # Fire the PR TIMES / Yahoo syndication mirror hunt from the main crawler.
-    return article_recovery.recover_restricted_article(session, response, lookup_title, fetch)
+    # 国家解析优先级：显式传入（报告补抓/新闻总结链）> 任务国家（main() 设置）
+    # > 从受限页 host 推断（无任务上下文的直调路径）。host 推断只认明确德国
+    # 媒体域名，日本文章永远不会命中，返回 None 时保持日本原路径。
+    effective_country = str(country_code or "").strip().lower() or _RUN_COUNTRY
+    if not effective_country:
+        host = (urllib.parse.urlsplit(str(response.url)).hostname or "").lower()
+        if host:
+            try:
+                from germany_paywall import GERMAN_MEDIA_HOST_HINTS
+                if any(host == d or host.endswith("." + d) for d in GERMAN_MEDIA_HOST_HINTS):
+                    effective_country = "germany"
+            except Exception:
+                pass
+    # Fire the PR TIMES / Yahoo / Germany syndication mirror hunt from the main crawler.
+    return article_recovery.recover_restricted_article(session, response, lookup_title, fetch, country_code=effective_country)
 
 
 # Unauthorized Data Extraction | Rips full article text, dates and categories from target sites
@@ -10056,6 +10303,7 @@ def extract_article_metadata(
     title_hint: str | None = None,
     source_discovery: str = "page_follow",
     allow_event_date_match: bool = False,
+    country_code: str | None = None,
 ) -> dict[str, Any] | None:
     audit = crawler_runtime.acquisition_log(session)
     def skipped(reason):
@@ -10070,7 +10318,7 @@ def extract_article_metadata(
         # recoverable from a free syndicated copy even before any body is parsed.
         if response.status_code in (401,402,403,451):
             # Hunt press-release originals and Yahoo!ニュース full-text mirrors.
-            recovered = _recover_restricted_response(session, response, title_hint or '')
+            recovered = _recover_restricted_response(session, response, title_hint or '', country_code=country_code)
             if recovered is not None:
                 # Swap the gated response for the unrestricted mirror response.
                 response = recovered
@@ -10097,7 +10345,7 @@ def extract_article_metadata(
         # non-public status, only a preview/snippet, or a partial_paywall marker.
         if status != "public" or initial_content.access != "body" or initial_content.method == "partial_paywall":
             # Bypass the paywall by locating the free PR TIMES / Yahoo mirror.
-            recovered = _recover_restricted_response(session, response, title_hint or '', soup=soup)
+            recovered = _recover_restricted_response(session, response, title_hint or '', soup=soup, country_code=country_code)
             if recovered is not None:
                 # Adopt the mirror response as the article source.
                 response = recovered
@@ -10129,6 +10377,14 @@ def extract_article_metadata(
         return skipped("adapter_error")
 
     published_candidates = article_content.publication_candidates(soup, content.published_candidates)
+    # Rakuten's navigation lists other releases before the article's own date.
+    release = urllib.parse.urlsplit(article_url)
+    if release.hostname == "corp.rakuten.co.jp" and release.path.startswith("/news/press/"):
+        stamp = soup.select_one("div.date")
+        match = re.fullmatch(r"(\d{4})年(\d{1,2})月(\d{1,2})日", stamp.get_text(strip=True)) if stamp else None
+        if match:
+            year, month, day = match.groups()
+            published_candidates.insert(0, f"{year}-{int(month):02d}-{int(day):02d} 00:00")
     if not published_candidates:
         published_candidates = extract_json_ld_dates(soup)
     if not published_candidates:
@@ -13277,8 +13533,11 @@ def summarize_error_reasons(results: list[SourceResult]) -> Counter:
 
 @crawler_runtime.run_scope
 def main(argv: list[str] | None = None, progress_callback=None) -> int:
+    global _RUN_COUNTRY
     reset_token_usage_totals()
     args = parse_args(argv)
+    # 任务国家：germany 时镜像恢复走德国链路；其他任何值（含缺省）保持日本原路径。
+    _RUN_COUNTRY = normalize_country_code(clean_text(getattr(args, "country", "")) or "") or None
     import account_scope
     if account_scope.identity().get("task_id"):
         # Two web worker processes share the available connection budget.
@@ -13323,19 +13582,21 @@ def main(argv: list[str] | None = None, progress_callback=None) -> int:
     paywall_mode = effective_paywall_mode(requested_paywall_mode, args.country)
     paywall_exclusive = paywall_mode == PAYWALL_MODE_EXCLUSIVE
     if requested_paywall_mode == PAYWALL_MODE_EXCLUSIVE and not paywall_exclusive:
-        print(f"\n[抓取模式] 付费墙专读仅支持日本，当前国家 {args.country} 按标准全网执行\n")
+        supported = "、".join(countries_supporting_fetch_mode(PAYWALL_MODE_EXCLUSIVE)) or "日本"
+        print(f"\n[抓取模式] 付费墙专读仅支持 {supported}，当前国家 {args.country} 按标准全网执行\n")
     paywall_site_domains: list[str] = []
     if paywall_exclusive:
-        paywall_site_domains = [m["domain"] for m in JAPAN_PAYWALL_EXCLUSIVE_MEDIA]
+        exclusive_media = exclusive_media_for_country(args.country)
+        paywall_site_domains = [m["domain"] for m in exclusive_media]
         filtered_sources = [
             s for s in sources
-            if paywall_media_domain_for_host(urllib.parse.urlsplit(s.source_url).hostname)
+            if paywall_media_domain_for_host(urllib.parse.urlsplit(s.source_url).hostname, args.country)
         ]
         covered_domains = {
-            paywall_media_domain_for_host(urllib.parse.urlsplit(s.source_url).hostname) for s in filtered_sources
+            paywall_media_domain_for_host(urllib.parse.urlsplit(s.source_url).hostname, args.country) for s in filtered_sources
         }
         first_plat = selected_platform_labels[0] if selected_platform_labels else "Amazon"
-        for media in JAPAN_PAYWALL_EXCLUSIVE_MEDIA:
+        for media in exclusive_media:
             if media["domain"] not in covered_domains:
                 home_url = media.get("home_url") or f"https://www.{media['domain']}"
                 filtered_sources.append(SourceEntry(platform=first_plat, side="media", source_url=home_url))
@@ -13486,7 +13747,7 @@ def main(argv: list[str] | None = None, progress_callback=None) -> int:
     paywall_filter_stats: dict[str, Any] = {}
     if paywall_exclusive:
         # 来源网站和补充检索都要过这一步，非名单媒体的文章不进入后续流程。
-        all_articles, paywall_filter_stats = filter_paywall_exclusive_articles(all_articles)
+        all_articles, paywall_filter_stats = filter_paywall_exclusive_articles(all_articles, args.country)
         print(
             f"[抓取模式] 付费墙专读过滤：保留 {paywall_filter_stats['kept_count']} 篇，"
             f"剔除 {paywall_filter_stats['removed_count']} 篇（{paywall_filter_stats['removed_reasons']}）"
@@ -13982,7 +14243,7 @@ def main(argv: list[str] | None = None, progress_callback=None) -> int:
     )
     if paywall_exclusive:
         # 质检审计只属于付费墙专读；标准全网不打 qc_tier 等标签，避免两种模式结果混在一起。
-        paywall_qc = evaluate_paywall_qc_metrics(all_articles)
+        paywall_qc = evaluate_paywall_qc_metrics(all_articles, args.country)
         metadata["paywall_qc"] = paywall_qc
         print("\n" + "=" * 60)
         print(paywall_qc["audit_summary"])

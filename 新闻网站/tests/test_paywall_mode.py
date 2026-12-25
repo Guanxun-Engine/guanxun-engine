@@ -11,7 +11,8 @@ class PaywallModeBoundaryTest(unittest.TestCase):
 
     def test_effective_mode_is_japan_only(self):
         self.assertEqual(crawler.effective_paywall_mode('paywall_exclusive', 'japan'), 'paywall_exclusive')
-        self.assertEqual(crawler.effective_paywall_mode('paywall_exclusive', 'germany'), 'standard')
+        # 2026-12-25 德国接入付费墙专读：paywall_exclusive 在德国原样生效。
+        self.assertEqual(crawler.effective_paywall_mode('paywall_exclusive', 'germany'), 'paywall_exclusive')
         self.assertEqual(crawler.effective_paywall_mode('standard', 'japan'), 'standard')
         self.assertEqual(crawler.effective_paywall_mode('', 'japan'), 'standard')
         self.assertEqual(crawler.effective_paywall_mode('anything', 'japan'), 'standard')
@@ -62,7 +63,9 @@ class PaywallModeBoundaryTest(unittest.TestCase):
         self.assertEqual(crawler.build_site_restriction_clause([]), '')
 
     def test_server_forces_standard_outside_japan(self):
-        for country, expected in (('germany', 'standard'), ('japan', 'paywall_exclusive')):
+        # 2026-12-25 德国接入付费墙专读双任务：paywall_exclusive 不再被强制降级为 standard。
+        for country, expected in (('germany', 'paywall_exclusive'), ('japan', 'paywall_exclusive'),
+                                  ('mx', 'standard'), ('br', 'standard')):
             with self.subTest(country=country):
                 form = web_app._DictFormWrapper({
                     'country_code': country, 'paywall_mode': 'paywall_exclusive',

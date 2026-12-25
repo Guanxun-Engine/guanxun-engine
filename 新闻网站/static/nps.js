@@ -2633,7 +2633,7 @@ window.bindAnomalyModule = function bindAnomalyModule() {
   }
 
   async function startCrawl(run, config) {
-    // Receive the server's job ID even if the user pauses the browser's wait.
+    // Receive the server's job IDs even if the user pauses the browser's wait.
     const reply = await api('/api/anomaly/crawl', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -2642,11 +2642,14 @@ window.bindAnomalyModule = function bindAnomalyModule() {
       }),
     });
     if (!reply.job_id) throw new Error(npsText('未能创建抓取任务。', 'Could not start news search.'));
-    store(pendingCrawlKey(run.run_id), JSON.stringify({ job_id: reply.job_id, config, started_at: Date.now() }));
-    return reply.job_id;
+    // 归因默认双任务：标准全网 + 付费墙专读（该国支持时）。两个 ID 都存下来，恢复时接着等。
+    store(pendingCrawlKey(run.run_id), JSON.stringify({
+      job_id: reply.job_id, paywall_job_id: reply.paywall_job_id || '', config, started_at: Date.now(),
+    }));
+    return { job_id: reply.job_id, paywall_job_id: reply.paywall_job_id || '' };
   }
 
-  async function followWork(run, config, { crawlId = '', reportJobId = '', startedAt } = {}) {
+  async function followWork(run, config, { crawlId = '', paywallCrawlId = '', reportJobId = '', startedAt } = {}) {
     if (reportAbort || currentRun !== run) return;
     const controller = new AbortController();
     reportAbort = controller;
@@ -2669,8 +2672,25 @@ window.bindAnomalyModule = function bindAnomalyModule() {
       let fallbackNote = '';
       if (config.crawl || crawlId) {
         try {
-          const completedCrawl = await pollCrawlJobUntilDone(crawlId || await startCrawl(run, config), signal);
-          if (completedCrawl.article_count === 0) {
+          let primaryId = crawlId;
+          let secondaryId = paywallCrawlId;
+          if (!primaryId) {
+            const started = await startCrawl(run, config);
+            primaryId = started.job_id;
+            secondaryId = started.paywall_job_id || secondaryId;
+          }
+          const completedCrawl = await pollCrawlJobUntilDone(primaryId, signal);
+          // 付费墙专读是补充任务：并行抓取，等它跑完；失败或没产出都不阻塞归因稿。
+          let paywallArticles = 0;
+          if (secondaryId) {
+            try {
+              const paywallCrawl = await pollCrawlJobUntilDone(secondaryId, signal);
+              paywallArticles = Number(paywallCrawl.article_count) || 0;
+            } catch (error) {
+              if (error.name === 'AbortError' || error.cancelled) throw error;
+            }
+          }
+          if (!Number(completedCrawl.article_count) && !paywallArticles) {
             fallbackNote = completedCrawl.acquisition_note || npsText('本次未筛出匹配新闻。', 'No new matching articles.');
           }
           config.source = '__auto__';
@@ -2737,7 +2757,8 @@ window.bindAnomalyModule = function bindAnomalyModule() {
       if (currentRun !== run || reportAbort) return;
       if (['running', 'queued'].includes(crawl.status) || (pending && crawl.status === 'completed')) {
         const config = pending?.config || selectedReportConfig();
-        return followWork(run, config, { crawlId, startedAt: pending?.started_at });
+        const paywallCrawlId = pending?.paywall_job_id || run.paywall_crawl_job_id || '';
+        return followWork(run, config, { crawlId, paywallCrawlId, startedAt: pending?.started_at });
       }
       if (pending) {
         clearPendingCrawl(run.run_id);

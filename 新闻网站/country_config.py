@@ -441,7 +441,7 @@ def fallback_custom_country_configs() -> dict[str, dict[str, Any]]:
             },
             tiktok_lang="de",
             market_search_block="(Deutschland OR Deutschlands OR deutsche OR deutschen OR Germany)",
-        ),
+        ) | {"fetch_modes": ["standard", "paywall_exclusive"]},
         "es": make_config(
             "es",
             "西班牙",

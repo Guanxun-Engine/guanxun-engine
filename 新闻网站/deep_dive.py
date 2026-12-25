@@ -866,7 +866,7 @@ def _attribution_paragraphs(line, *, segments=(), drills=(), picked=()):
     """Keep policy detail and verbatim quotes in their own columns. Never invent a cause."""
     claim = str(line.get('claim') or '').strip()
     if line.get('review_status') or line.get('manual') or line.get('added'):
-        return [para(seg(claim or '待核实', 'bold'))]
+        return [para(seg(claim, 'bold'))]
     evidence = line.get('evidence_status')
     # Early reports carried an explicit editorial decision without an evidence grade.
     if evidence is None and claim.startswith(('暂缺可核对的解释材料', '暂缺可核对材料')):
@@ -924,7 +924,7 @@ def _attribution_paragraphs(line, *, segments=(), drills=(), picked=()):
     if policies and not observations:
         observations.append('同期有相关措施，但缺少受访者实际接触这些措施的证据。')
     if not observations:
-        return [para(seg('具体原因待核实。', 'ref'))]
+        return [para(seg('', 'ref'))]
     return [para(seg(t, 'bold' if i == 0 else '')) for i, t in enumerate(observations[:2])]
 
 
@@ -2038,13 +2038,13 @@ def sync_edits(deep: dict[str, Any] | None, briefs: list[dict[str, Any]]) -> dic
                 changed = (claim != row['original_claim'] or line.get('review_status') != row.get('original_review'))
                 if changed and not row.get('filtered'):
                     notes = [p for p in attribution if text_of([p]).startswith('与竞品差距')]
-                    attribution = [para(seg(claim or '待核实', 'bold'))] + notes + _peer_paragraphs(row.get('peer_comparisons'))
+                    attribution = [para(seg(claim, 'bold'))] + notes + _peer_paragraphs(row.get('peer_comparisons'))
                 if 'cards' in line:
                     subset = [i for i in line.get('items') or [] if i.get('question_id') in row.get('qids', [])]
                     columns['policy'] = _policy_paragraphs(dict(line, **row.get('window',{}), items=subset or [
                         {'question_id': q} for q in row.get('qids') or []]))
             elif attribution:
-                attribution[0] = para(seg(claim or '具体原因待核实。'))
+                attribution[0] = para(seg(claim))
                 if 'refs' in line:
                     notes = [p for p in attribution[1:] if text_of([p]).startswith(('与竞品差距', '同题分组观察', '有受访者提及'))]
                     attribution = _attribution_paragraphs(dict(line, claim=claim)) + notes

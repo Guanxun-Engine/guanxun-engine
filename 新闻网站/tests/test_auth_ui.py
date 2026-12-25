@@ -114,7 +114,7 @@ class AuthUiTest(unittest.TestCase):
         client = web_app.app.test_client()
         self.login_client(client)
         page = client.get("/", follow_redirects=True).get_data(as_text=True)
-        self.assertIn('const paywallModeCountries = new Set(["japan"]);', page)
+        self.assertIn('const paywallModeCountries = new Set(["japan", "germany"]);', page)
 
     def test_setup_login_user_and_developer_pages(self) -> None:
         client = web_app.app.test_client()

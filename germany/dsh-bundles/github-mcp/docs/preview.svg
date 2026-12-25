@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <rect width="640" height="360" fill="#f6f8fa"/>
+  <rect x="80" y="150" width="90" height="60" rx="10" fill="#24292f"/>
+  <rect x="470" y="150" width="90" height="60" rx="10" fill="#24292f"/>
+  <path d="M170 180h300m-40-40 40 40-40 40" fill="none" stroke="#57606a" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="320" y="80" font-family="Segoe UI, sans-serif" font-size="28" font-weight="600" fill="#24292f" text-anchor="middle">DSH Agent ⇄ GitHub MCP Server</text>
+  <text x="320" y="300" font-family="Segoe UI, sans-serif" font-size="20" fill="#57606a" text-anchor="middle">mcp__github__* tools: search_repositories · list_issues · get_pull_request …</text>
+</svg>

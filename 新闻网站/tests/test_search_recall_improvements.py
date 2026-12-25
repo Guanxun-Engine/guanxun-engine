@@ -200,7 +200,8 @@ class SearchRecallImprovementTests(unittest.TestCase):
                 country_code="italy",
                 recall_mode="balanced",
             )
-            self.assertEqual({task["engine"] for task in tasks}, {"google", "bing"})
+            # 2026-12-25 新增 google_topic（Google News 主题头条宽网源）。
+            self.assertEqual({task["engine"] for task in tasks}, {"google", "bing", "google_topic"})
             self.assertIn("platform_dedicated_google", {task["query_strategy"] for task in tasks})
             self.assertIn("platform_broad_eu_global", {task["query_strategy"] for task in tasks})
             if platform in {"TEMU", "TTS", "IG"}:

@@ -96,14 +96,14 @@ def demote_after_fieldwork(cards: Any, field_end: Any) -> list[dict[str, Any]]:
 
 _REF_MARKS = '①②③④⑤⑥⑦⑧⑨⑩'
 PERIOD_REVIEW_NOTE = '（待核实）'
-PERIOD_CLAIM = '原句的部分依据在访问期之后，访问期内只有括号里的线索，原因待核实'
-PERIOD_CLAIM_NONE = '原句的依据都在访问期之后，原因待核实'
+PERIOD_CLAIM = '原句的部分依据在访问期之后，访问期内只有括号里的线索'
+PERIOD_CLAIM_NONE = '原句的依据都在访问期之后'
 # 上一期调研之前就发生的事，两期都已经受它影响，解释不了两期之间的变化
 STALE_LABEL = '早于上期调研，仅作背景'
-STALE_CLAIM = '原句的部分依据早于上期调研，两期之间只有括号里的线索，原因待核实'
-STALE_CLAIM_NONE = '原句的依据都早于上期调研，原因待核实'
-OUT_CLAIM = '原句的部分依据不在两期调研之间，只剩括号里的线索，原因待核实'
-OUT_CLAIM_NONE = '原句的依据都不在两期调研之间，原因待核实'
+STALE_CLAIM = '原句的部分依据早于上期调研，两期之间只有括号里的线索'
+STALE_CLAIM_NONE = '原句的依据都早于上期调研'
+OUT_CLAIM = '原句的部分依据不在两期调研之间，只剩括号里的线索'
+OUT_CLAIM_NONE = '原句的依据都不在两期调研之间'
 SAME_DIRECTION_REASON = '事件和指标变化同向，不是反证；影响范围待核实'
 
 
@@ -293,7 +293,7 @@ def demote_briefs_after_fieldwork(briefs: Any, field_end: Any, field_start: Any 
 
 _UNSURE_FRAGMENT_RE = re.compile(r'[0-9０-９折%％][？?]')
 _SELF_HEDGED_RE = re.compile(r'理论上|只能算间接|暂缺同向|暂缺可核对|暂缺与该指标|方向(?:可能)?与(?:指标|观测)(?:变化)?相反')
-HEDGED_CLAIM = '原因待核实，同期只找到间接或方向不一致的线索'
+HEDGED_CLAIM = '同期只找到间接或方向不一致的线索'
 # 几篇报道只能说明“有报道”，说不出报道量、讨论量涨了：依据里没有前后对比的数量时，把“报道增多”“讨论升温”这类趋势词去掉
 _TREND_RE = re.compile(r'(报道|讨论|热议|曝光|指摘|关注度?|声量|舆论|担忧|不满|投诉|抱怨)(?:明显|持续|进一步|有所|大幅)?(?:增多|增加|升温|上升|激增|攀升|变多|增长|走高)')
 _COUNT_COMPARE_RE = re.compile(r'(?:较|比|环比|同比|增至|从)[^。；]{0,12}\d+\s*(?:篇|条|次|起|件|万|家|位|名|场|款)|\d+\s*(?:篇|条|次|起|件|家|位|名|场|款)[^。；]{0,8}(?:增至|增加到|增长到)')
@@ -354,7 +354,10 @@ def readable(text: Any) -> Any:
 def _rebuild_line(line: dict[str, Any], claim: str, refs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     segments = line.get('segments') or []
     idx = next((i for i, s in enumerate(segments) if not s.get('style') and str(s.get('text') or '').startswith('：')), -1)
-    return segments if idx < 0 else segments[:idx] + [{'text': '：' + claim}] + _ref_segments(refs)
+    if idx < 0:
+        return segments
+    claim_segments = [{'text': '：' + claim}] if claim else []
+    return segments[:idx] + claim_segments + _ref_segments(refs)
 
 
 def _review_line_content(line: dict[str, Any]) -> dict[str, Any]:
@@ -1660,7 +1663,10 @@ def prepare_rows(
                     'unresolved_source_url_count', 'article_metadata_success_count', 'article_body_success_count'):
             stats.setdefault(key, 0)
         stats.setdefault('article_fetch_failed_by_reason', {})
-        relevant = news_summary.enrich_rows_with_article_body(relevant, stats=stats, hydrate_article_body=True, progress_callback=progress_callback)
+        relevant = news_summary.enrich_rows_with_article_body(
+            relevant, stats=stats, hydrate_article_body=True, progress_callback=progress_callback,
+            country_code=country_code,
+        )
     prepared = []
     for index, row in enumerate(relevant, start=1):
         row = dict(row)
@@ -1967,11 +1973,11 @@ def align_evidence(briefs, start, end, *, automatic=True):
                               or c.get('timing_review') or c.get('content_access') in ('title','snippet') for c in strong)
                 if not strong and (used or rejected) and not any(not r['sources'] for r in refs):
                     if opposite:
-                        status, claim = 'contradict', '同期材料与指标走势方向不一致，原因待核实'
+                        status, claim = 'contradict', '同期材料与指标走势方向不一致'
                     elif used:
-                        status, claim = 'indirect', '仅有待复核线索，尚不足以解释指标变化'
+                        status, claim = 'indirect', '仅有待复核线索'
                     else:
-                        status, claim = 'missing', '暂无与本期指标对应的外部依据，原因待核实'
+                        status, claim = 'missing', ''
                 elif strong and (rejected or weak_time or limited or opposite
                                   or metric_review.number_conflict(claim,source)
                                   or (matched and len(matched)<len(items))):
@@ -1987,7 +1993,7 @@ def align_evidence(briefs, start, end, *, automatic=True):
             if automatic and status=='missing' and not refs and not line.get('focus_note'):
                 observation = metric_review.survey_readout(line,brief['rich'])
                 if observation:
-                    claim = observation+'，具体原因待核实'
+                    claim = observation
             meta = evidence_rag.STATUS_META.get(status, {'label':line.get('review_status') or '待核实','badge_class':'evidence-badge-pending'})
             segments=_rebuild_line(line,claim,refs)
             if not automatic and not rejected and refs==original.get('refs',[]) and original.get('segments'):
@@ -2101,6 +2107,47 @@ def generate_anomaly_report(
             continue
         candidates.append(row)
     prepared = candidates
+    # 正文预热（2026-12-24 交接任务 2）：无正文的行判卷必然 unused
+    # （上一轮 73 条 unused 里正文≥150 字符的为 0，5 张证据卡全部来自 access=body）。
+    # 对没有正文的候选行再补一轮正文抓取；country_code 随行，走德国镜像恢复链
+    # （PR 平台→MSN→Google 反解→转载站，出版方域名动态放行）。补抓失败保持
+    # snippet 态，判卷仍有 summary/sentences 可用；行已在 MAX_REPORT_ROWS 内。
+    _needs_body = [
+        row for row in prepared
+        if str(row.get('content_access') or '').strip().lower() != 'body'
+        and not clean_text(row.get('article_body_excerpt') or row.get('body_excerpt'))
+    ]
+    stats['prefetched_body_count'] = 0
+    if _needs_body:
+        for _stat_key in ('article_fetch_attempt_count', 'article_fetch_success_count', 'article_fetch_failed_count',
+                           'article_snippet_count', 'resolved_url_count', 'unresolved_source_url_count',
+                           'article_metadata_success_count', 'article_body_success_count'):
+            stats.setdefault(_stat_key, 0)
+        stats.setdefault('article_fetch_failed_by_reason', {})
+
+        def _prefetch_progress(progress):
+            if progress_callback is not None:
+                progress_callback({
+                    'phase': 'prepare',
+                    'completed': progress.get('completed'),
+                    'total': progress.get('total'),
+                })
+
+        try:
+            _warmed = news_summary.enrich_rows_with_article_body(
+                _needs_body, stats=stats, hydrate_article_body=True,
+                progress_callback=_prefetch_progress, country_code=country_code,
+            )
+            _warmed_by_id = {row.get('_anomaly_article_id'): row for row in _warmed}
+            prepared = [_warmed_by_id.get(row.get('_anomaly_article_id'), row) for row in prepared]
+            stats['prefetched_body_count'] = sum(
+                1 for row in _warmed
+                if len(clean_text(row.get('article_body_excerpt') or row.get('body_excerpt'))) >= 80
+            )
+        except crawler_runtime.CrawlCancelled:
+            raise
+        except Exception as exc:
+            stats['prefetch_body_error'] = f'{type(exc).__name__}: {exc}'[:200]
     stats['external_context'] = leads
     stats['logistics_context'] = [lead for lead in leads if lead['kind']=='logistics']
     comparisons = research_context.segment_comparisons(platform_attribution.survey_rows(run, anomalies),leads)
