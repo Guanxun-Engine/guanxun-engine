@@ -30,6 +30,7 @@ import new_brand
 import report_contract as rc
 
 CLIENT_BRANDS = ('TikTok Shop',)
+import report_focus
 import study_profile, claim_review, research_rules as rules
 MIN_SEGMENT_BASE = 50
 FLAT_GAP = 1.0
@@ -794,6 +795,8 @@ def _dated_policies(line):
                 or any(card.get(k) for k in ('exclusion', 'before_period', 'after_fieldwork', 'timing_review'))
                 or card.get('geo_scope') in ('other_country', 'global') or not card.get('key_fact')):
             continue
+        if card.get('direction_match') is False or card.get('contradiction') is True:
+            continue
         if wanted and not wanted.intersection(rc.question(q) for q in card.get('matched_qids') or []):
             continue
         url = str(card.get('url') or '').strip()
@@ -823,7 +826,11 @@ def _policy_paragraphs(line):
         out.append(para(seg((theme or fact) + '。' if not theme else theme, 'bold')))
         out.append(para(seg(f"{day}  {issuer}" + (f'  {fact}。' if theme else ''), 'ref'),
                         seg('  '), seg('原文', 'link', url)))
-        out[-1].append(seg('  '+event['timing']+' · '+event['scope'],'ref'))
+        scope = event['scope'] if event['scope'] != '覆盖未核实' else ''
+        timing = event['timing'].replace('，生效日未核实', '').replace('，接触情况待核', '')
+        context = ' · '.join(filter(None, (timing, scope)))
+        if context:
+            out[-1].append(seg('  ' + context, 'ref'))
         for other,source in event['sources'][1:]:
             out[-1].append(seg('  '+str(source.get('source_name') or urlsplit(other).hostname),'link',other))
     return out or [para(seg('待补', 'ref'))]
@@ -1935,7 +1942,7 @@ def build(run: dict[str, Any], briefs: list[dict[str, Any]], *, tabbook: dict[st
         summaries = verbatim_reader.summarize_rows(summary_reqs, translate)
         for idx, summary_text in summaries.items():
             if 0 <= idx < len(summary_targets):
-                summary_targets[idx]['quote_summary'] = summary_text
+                summary_targets[idx]['quote_summary'] = report_focus.client_copy(summary_text)
     for row in summary_targets:
         row['columns']['quotes'] = _quote_paragraphs(
             {'refs': row.get('quote_refs') or []}, row['verbatims'], has_verbatims, summary=row.get('quote_summary', ''),

@@ -137,7 +137,6 @@
     const prefs = deep.chartPrefs || {};
     return cells.map((html, i) => {
       const seen = new Map();
-      let customCaption = false;
       const rendered = html.replace(/<!--nps-chart-->([\s\S]*?)<!--nps-end-->/g, (_, block) => {
         const label = block.match(/alt="([^"]*)"/)[1];
         const n = seen.get(label) || 0;
@@ -147,13 +146,11 @@
         if (pref.hidden) return '';
         const scale = [60, 80, 100].includes(pref.scale) ? pref.scale : 100;
         const title = String(pref.caption || '').trim().slice(0, 120);
-        if (title) customCaption = true;
         if (title) block = block.replace(/alt="[^"]*"/, () => 'alt="' + esc(title) + '"').replace(/(<span[^>]*>)[^<]*(<\/span>)/, (m, a, z) => a + esc(title) + z);
         return block.replace(/ (width|height)="(\d+)"/g, (m, dim, size) => ' ' + dim + '="' + Math.round(size * scale / 100) + '"')
           .replace('<img ', '<img data-chart-id="' + esc(key) + '" data-scale="' + scale + '" ');
       }).replace(/<!--nps-pair-->([\s\S]*?)<!--nps-pair-end-->/g, (m, content) => renderPair(content));
-      if (customCaption || (rendered.match(/<img /g) || []).length !== 1) return rendered;
-      return rendered.replace(/(<img [^>]+><\/p>)<p style="text-align:center;margin:3px 0 12px">.*?<\/p>/s, '$1');
+      return rendered;
     });
   }
 
@@ -361,7 +358,7 @@
     }).join(BLANK);
   }
   const markedOf = (m, japan) => (japan ? JP_KEY : new Set([].concat(...m.rows.map((r) => r.qids || []))));
-  function attributionCell(m, platform, periods, japan) {
+  function attributionCell(m, platform, periods, japan, showPeers) {
     const signs = new Set(m.rows.map((r) => r.sign));
     const gaps = [];
     const peer = [];
@@ -376,6 +373,7 @@
       return p((signs.size > 1 && r.sign !== 'flat' ? span(r.sign === 'up' ? '上升  ' : '下降  ', r.sign) : '') + b(tidy(text)));
       }).join('');
     }).join(BLANK);
+    if (showPeers === false) return body;
     const versus = uniq(gaps.map((x) => x.trim()).filter(Boolean), (x) => x);
     return body + (peer.length ? BLANK + peer.join('') : '') + (versus.length ? BLANK + p(b('与竞品对比')) + versus.map((x) => {
       const hit = x.match(/^(VS .+?)\s*差距(.*)$/);
@@ -388,6 +386,10 @@
       return p(/[：:]\s*$/.test(first) && !para[0].style ? b(first) + segs(para.slice(1)) : segs(para));
     }).join('');
     const charts = uniq([].concat(...m.rows.map((r) => r.segment_tables || [])), (t) => t.qid);
+    if (charts.length && charts.every(t => 'focus_note' in t)) {
+      return charts.map(t => (t.focus_note ? p(esc(t.focus_note)) : '') +
+        segmentImage(t, platform.platform, periods)).join('');
+    }
     return text + charts.map((t) => segmentImage(t, platform.platform, periods)).join('');
   }
   function subCell(m, platform, periods, japan) {
@@ -398,10 +400,15 @@
     const nameOf = (i) => (items.filter((x) => x.label === i.label).length > 1 ? showQid(i.qid) + ' ' : '') + i.label;
     const words = rest.map((i) => (i.status === 'new' ? esc(nameOf(i) + ' ' + num(i.curr) + '（本期新增）') : i.status === 'flat' ? esc(nameOf(i) + '基本持平')
       : esc(nameOf(i) + (i.gap > 0 ? '提高 ' : '下降 ')) + span(Math.abs(i.gap).toFixed(1) + ' pt', tone(i.gap))));
+    if (m.rows.every(r => 'sub_note' in r)) {
+      const notes = [...new Set(m.rows.map(r => r.sub_note).filter(Boolean))];
+      return notes.map(n => p(esc(n))).join('') + subImage(items, m.name, platform.platform, periods, markedOf(m, japan));
+    }
     return (words.length ? p(words.join('，') + '。') : '') + subImage(items, m.name, platform.platform, periods, markedOf(m, japan));
   }
   // 图里已有数字，文字只说哪些原因提及更多 / 更少，不写百分比
   function drillText(d) {
+    if ('focus_note' in d) return d.focus_note ? p(esc(d.focus_note)) : '';
     const concern = d.concern;
     const title = concern ? (/7b$/i.test(d.qid) ? '支付顾虑来源' : '支付顾虑') : (d.topic_zh || d.topic_en || '').replace(/(?:细分分析|明细分析|详情分析|详情)?\s*[-—]+\s*(?:正向|正面|负向|负面|结果为阳性).*$/, '') + (d.polarity === 'negative' ? '低分原因' : '高分原因');
     const name = p(b(drillQid(d.qid) + ' ' + title + (d.initiated ? '（' + (d.initiated === '发起' ? '已发起售后' : '未发起售后') + '）' : '')));
@@ -417,7 +424,9 @@
   function drillCell(m, platform, periods, vs) {
     // 题号有 D1-1c、D1_1d 两种写法，统一后再排，低分（c）在左、高分（d）在右
     const population = (d) => '|' + (d.initiated || '') + '|' + (d.experience || '');
-    const tables = uniq([].concat(...m.rows.map((r) => r.module_charts || r.drilldown_tables || [])), (d) => drillQid(d.qid) + population(d))
+    const sources = m.rows.flatMap(r => r.module_charts || r.drilldown_tables || []);
+    // A display-only chart must not hide a note from the other direction.
+    const tables = uniq(sources.slice().sort((x,y) => Number(!!y.focus_note) - Number(!!x.focus_note)), (d) => drillQid(d.qid) + population(d))
       .sort((x, y) => qidOrder({ qid: drillQid(x.qid) }, { qid: drillQid(y.qid) }));
     if (!tables.length) return gather(m, 'drilldown').map((x) => p(segs(x))).join('');
     // A single stem can contain both a/b and c/d. Keep each question and
@@ -435,15 +444,26 @@
     }).join('');
   }
   const policyCell = (m) => gather(m, 'policy').map((para) => p(para.map((s) => (s.url || s.style ? segs([s]) : span(tidy(s.text), 'ref'))).join(''))).join(BLANK);
-  function quotesCell(m) {
+  function quoteMarkup(value, gist, sign) {
+    const safe = esc(value);
+    if (!gist || !['up', 'down'].includes(sign)) return safe;
+    const positive = /退款很快|退款到账快|配送准时|准时送达|退换货方便|退货方便|发货速度快|配送速度快|商品与描述一致|操作方便/g;
+    const negative = /退款太慢|配送延误|延迟送达|配送速度慢|发货速度慢|退货麻烦|商品与描述不符|客服不回复/g;
+    const terms = value.match(sign === 'up' ? positive : negative) || [];
+    const term = terms.find(t => gist.includes(t));
+    if (!term || /不再|并非|没有|未曾|希望|并不|不是|从不|谈不上|不能|并未|不算/.test(value + gist)) return safe;
+    return safe.replace(term, span(term, sign));
+  }
+  function quotesCell(m, mark = false) {
     if (isEmpty(gather(m, 'quotes'))) return '';
     return m.rows.filter((r) => !isEmpty(r.columns.quotes)).map((r) => {
       const paras = r.columns.quotes.filter(line => !/^对应指标(?:\s|[：:])/.test(textOf(line)));
+      const renderQuote = line => mark ? quoteMarkup(textOf(line), r.quote_summary, r.sign) : esc(textOf(line));
       if (paras.some(line => /^原声要点/.test(textOf(line)))) {
-        return paras.map(line => p(/^原声要点/.test(textOf(line)) ? b(textOf(line)) : esc(textOf(line)))).join(BLANK);
+        return paras.map(line => p(/^原声要点/.test(textOf(line)) ? b(textOf(line)) : renderQuote(line))).join(BLANK);
       }
       const gist = r.quote_summary && textOf(paras[0]).trim() === String(r.quote_summary).trim() ? textOf(paras.shift()) : '';
-      return (gist ? p(b('原声要点  ' + gist)) : '') + paras.map((x) => p(esc(textOf(x)))).join(BLANK);
+      return (gist ? p(b('原声要点  ' + gist)) : '') + paras.map((x) => p(renderQuote(x))).join(BLANK);
     }).join(BLANK);
   }
   function brandCells(platform, deep) {
@@ -454,7 +474,7 @@
     const cols = cases ? COLS.concat([['case', 'Good case', 160]]) : COLS;
     return { cols, ids: modules.map((m) => m.rows[0].group_id), cells: modules.map((m) => {
       const t = periodsOf(platform, m.rows[0]);
-      return formatCharts([performanceCell(m, t, japan), attributionCell(m, platform, t, japan), segmentCell(m, platform, t), subCell(m, platform, t, japan), drillCell(m, platform, t), policyCell(m), quotesCell(m)]
+      return formatCharts([performanceCell(m, t, japan), attributionCell(m, platform, t, japan, deep.showPeers), segmentCell(m, platform, t), subCell(m, platform, t, japan), drillCell(m, platform, t), policyCell(m), quotesCell(m, deep.highlightQuotes)]
         .concat(cases ? [gather(m, 'case').map((x) => p(segs(x))).join('')] : []), platform.platform, m.rows[0].group_id, cols, deep);
     }) };
   }
@@ -534,18 +554,25 @@
     }
     const groups = lines.filter((l) => l.kind !== 'headline' && l.kind !== 'title');
     const bullets = groups.map((l) => {
+      if (!l.manual && !l.added && !l.review_status &&
+          /可能|有助于|暂缺|待核实|尚缺依据|缺少直接|尚未一致|本地模型提示/.test(l.claim || '')) return '';
       const cut = l.segments.findIndex((s) => s.style === 'ref' || s.style === 'link');
       const keep = (cut < 0 ? l.segments : l.segments.slice(0, cut)).filter((s) => !/^\[[+\-=−]\]\s*$/.test(s.text || ''));
       return keep.length ? '<li>' + segs(keep) + '</li>' : '';
     }).join('');
     if (bullets) html += '<ul>' + bullets + '</ul>';
-    if (!html && brief && brief.attribution) html = p(esc(brief.attribution).replace(/\n/g, '<br>'));
+    if (!html && !groups.length && brief && brief.attribution) html = p(esc(brief.attribution).replace(/\n/g, '<br>'));
     return html;
   }
 
   // { deep, briefs, summary, countryLabel, fieldDates, appendix } → html
+  function displayOptions(deep) {
+    if (deep.showPeers !== false) return deep;
+    return { ...deep, gap_summary: '', new_brands: [],
+      platforms: (deep.platforms || []).map(x => ({...x, other_comparisons: []})) };
+  }
   function build(o) {
-    const deep = o.deep || { platforms: [] };
+    const deep = displayOptions(o.deep || { platforms: [] });
     const briefs = o.briefs || [];
     const platforms = deep.platforms.map((x) => ({ platform: x, brief: briefs.find((y) => y.platform === x.platform) }));
     briefs.forEach((x) => { if (!platforms.some((y) => y.platform.platform === x.platform)) platforms.push({ platform: { platform: x.platform, rows: [] }, brief: x }); });
@@ -561,7 +588,10 @@
       html += p(b('比较口径') + esc('  ' + t[1] + ' 对比 ' + t[0] + '，变化 = ' + t[1] + ' − ' + t[0] + '，单位 pt。'));
       if (o.fieldDates) html += p(span('访问期 ' + o.fieldDates, 'ref'));
     }
-    if (o.summary) html += p(b(o.summary));
+    if (o.summary) html += o.summary.split('\n').map(line => {
+      const cut = line.indexOf('｜');
+      return p(cut < 0 ? b(line) : b(line.slice(0,cut)) + '　' + esc(line.slice(cut+1)));
+    }).join('');
     platforms.forEach(({ platform, brief }) => {
       html += '<h2>' + esc(platform.platform) + '</h2>' + brandSummary(brief, platform);
       if (!deep.jp_26q3 && platform.is_client && deep.gap_summary) html += p(b('与头部竞品差距  ') + esc(tidy(deep.gap_summary)));
@@ -571,6 +601,7 @@
   }
   // 只复制大表：各品牌七列表，后面接专题、人群结构（appendix）
   function buildDeep(deep, appendix) {
+    deep = displayOptions(deep);
     return (!deep.jp_26q3 && deep.gap_summary ? p(b('与头部竞品差距  ') + esc(tidy(deep.gap_summary))) : '')
       + (deep.platforms || []).filter((x) => (x.rows || []).length || (x.other_comparisons || []).length).map((x) => {
         const moves = ((x.segment_changes || {}).items || []).map((i) => '<li>' + esc(tidy(i.text)) + '</li>').join('');
@@ -664,7 +695,7 @@
     flush();
     return batches;
   }
-  const api = { copyBatches, images, build, buildDeep, appendixOf, buildTwoColumns, native };
+  const api = { quoteMarkup, copyBatches, images, build, buildDeep, appendixOf, buildTwoColumns, native };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.npsFeishu = api;
 }(typeof window !== 'undefined' ? window : globalThis));

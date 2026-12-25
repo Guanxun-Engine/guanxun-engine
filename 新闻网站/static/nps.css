@@ -1380,3 +1380,11 @@ html body .wrap #user-anomaly-section .nps-history .hist-table .acts .nps-btn{pa
 .nps-copy-parts footer button:last-child{background:#40516b;color:white}
 .nps-copy-parts button:hover{filter:brightness(.94)}
 .nps-copy-parts button:disabled{opacity:.5;cursor:default}
+
+.nps-focus-options {
+  display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px;
+  padding:12px 0; font-size:13px; color:var(--muted,#53637b);
+}
+.nps-focus-options label {display:inline-flex; align-items:center; gap:5px; cursor:pointer}
+.nps-focus-options input {width:15px; height:15px; accent-color:#496fae}
+.nps-focus-options span {margin-right:auto}

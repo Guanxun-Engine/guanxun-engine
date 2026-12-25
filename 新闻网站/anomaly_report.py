@@ -39,6 +39,7 @@ import platform_attribution
 import metric_review
 import news_recall
 import deep_dive
+import report_focus
 import new_brand
 import verbatim_reader
 import evidence_rag
@@ -2015,7 +2016,7 @@ def summary_context(summary,deep):
     if nps.get('prev') is None or nps.get('curr') is None or not nps.get('curr_period'):
         return summary
     sample = f"，n={nps['n_prev']}→{nps['n_curr']}" if nps.get('n_prev') and nps.get('n_curr') else ''
-    significance = ('，达到显著水平' if nps.get('significant') else '，未达显著水平') if nps.get('z') is not None else '，显著性待核'
+    significance = ('，达到显著水平' if nps.get('significant') else '，未达显著水平') if nps.get('z') is not None else ''
     lead = (f"{platform['platform']} · {metric_review.scope(nps)}　NPS {nps['prev']:.1f} → {nps['curr']:.1f}"
             f"（{nps['curr']-nps['prev']:+.1f}pt{sample}{significance}）。")
     return lead + ('\n'+summary if summary else '')
@@ -2326,7 +2327,6 @@ def generate_anomaly_report(
         if progress_callback is not None:
             progress_callback({'phase': 'write', 'completed': 0, 'total': len(synthesis_brands)})
         with ThreadPoolExecutor(max_workers=min(6, len(synthesis_brands) + 1)) as executor:
-            summary_future = executor.submit(copy_context().run, summarize)
             futures = [executor.submit(copy_context().run, synthesize, brand) for brand in synthesis_brands]
             for done, future in enumerate(as_completed(futures), start=1):
                 found_claims, found_headlines, exc = future.result()
@@ -2335,18 +2335,20 @@ def generate_anomaly_report(
                 failed_synthesis += exc is not None
                 if progress_callback is not None:
                     progress_callback({'phase': 'write', 'completed': done, 'total': len(futures), 'message': f'正在撰写平台归因（{done}/{len(futures)}）'})
-            platform_summary = summary_future.result()
     stats['claim_group_count'] = sum(len(groups) for groups in group_requests.values())
     stats['claim_written_count'] = len(claims)
     stats['headline_written_count'] = len(headlines)
     stats['claim_failed_platform_count'] = failed_synthesis
     stats['platform_summary'] = platform_summary
-    briefs = platform_attribution.compose(sections, attribution_cards, quotes, claims, headlines)
+    # Keep the parser usable for internal reviews, but don't turn a hedge into a claim.
+    stats['claims_for_review'] = [gid for gid, value in claims.items() if report_focus.UNCERTAIN.search(value)]
+    client_claims = {gid: value for gid, value in claims.items() if gid not in stats['claims_for_review']}
+    briefs = platform_attribution.compose(sections, attribution_cards, quotes, client_claims, headlines)
     case_library.attach_checks(briefs,cross)
     case_library.apply_profile(briefs,template_profile)
     briefs = align_evidence(review_briefs(briefs,field_end_text,field_start_text),field_start_text,field_end_text)
     import survey_bridge
-    survey_bridge.integrate(run,briefs,country_code,synthesis_fn,stats,_rebuild_line,progress=progress_callback)
+    survey_bridge.integrate(run,briefs,country_code,synthesis_fn,stats,_rebuild_line,progress=progress_callback,screen=call_api)
     stats['question_lead_groups'] = news_recall.review_queue(
         dedupe_rows(rows), targets, country_code, field_start_text, field_end_text, briefs, previous_wave_start)
     run = {**run, 'writing_cases': writing_pool}
@@ -2367,6 +2369,10 @@ def generate_anomaly_report(
         stats['deep_synthesis'] = (deep or {}).get('synthesis_stats',{})
     except Exception as exc:  # 大表出错不影响归因总表
         stats['deep_dive_error'] = f'{exc.__class__.__name__}: {exc}'
+    # Only ask for a second summary if the final evidence review has no usable findings.
+    platform_summary = report_focus.highlights(deep)
+    if not platform_summary and synthesis_brands:
+        platform_summary = report_focus.client_copy(summarize())
     platform_summary = summary_context(platform_summary,deep)
     stats['platform_summary'] = platform_summary
     attribution_targets = {

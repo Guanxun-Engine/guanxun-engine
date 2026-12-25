@@ -205,6 +205,8 @@ def sync_xun_runtime() -> None:
 def api_workspace_nps():
     html = render_template(
         'user_nps.html', country_options=country_options(),
+        feishu_publish_enabled=bool(current_user_role() == 'admin' and os.getenv('GX_FEISHU_FOLDER_TOKEN')
+                                    and os.getenv('GX_FEISHU_ACCESS_TOKEN')),
         selected_country_code=normalize_country_request(request.args.get('country_code')),
     )
     response = jsonify({'ok': True, 'html': html})
@@ -17793,6 +17795,9 @@ def infer_anomaly_period_dates(run: dict[str, Any] | None) -> tuple[str, str, st
     return '', '', ''
 
 
+import report_library
+
+
 def anomaly_coverage_status(
     country_code: str,
     run: dict[str, Any] | None = None,
@@ -17851,6 +17856,11 @@ def anomaly_coverage_status(
             matched_tasks += 1
             matched_articles += int(task.get('article_count') or 0)
 
+    shared = report_library.public_articles(country_code, s_dt, e_dt)
+    shared_days = {date.fromisoformat(item['published_at']) for item in shared}
+    intervals.extend((day, day) for day in shared_days)
+    total_articles += len(shared)
+    matched_articles += len(shared)
     intervals.sort(key=lambda pair: pair[0])
     merged: list[tuple[date, date]] = []
     for iv_s, iv_e in intervals:
@@ -17870,15 +17880,15 @@ def anomaly_coverage_status(
     crawl_lead_days = max(0, (s_dt - crawl_start_dt).days)
     lead_note = f'（比新闻时间范围提前 {crawl_lead_days} 天开始，期初前发生的事也会影响本期打分）' if crawl_lead_days else ''
 
-    if not non_empty or total_articles == 0:
+    if total_articles == 0:
         status = 'empty'
         need_crawl = True
         summary = f'该国暂无可用新闻库存，建议先抓取 {crawl_start_str} ~ {crawl_end_str} 的新闻后再生成{lead_note}'
     elif (coverage_ratio >= 0.65 and matched_articles >= 15) or (coverage_ratio >= 0.50 and matched_articles >= 80):
         status = 'covered'
         need_crawl = False
-        summary = f'已有 {matched_tasks} 个任务覆盖本期 {target_start_str} ~ {target_end_str}（覆盖度 {pct}% · 共 {matched_articles} 条新闻）'
-    elif matched_tasks > 0:
+        summary = f'库存覆盖本期 {target_start_str} ~ {target_end_str}（覆盖度 {pct}% · 共 {matched_articles} 条候选新闻）'
+    elif matched_tasks > 0 or shared:
         status = 'partial'
         need_crawl = True
         summary = f'库存任务仅覆盖本期 {pct}%（{matched_articles} 条新闻），建议先补抓 {crawl_start_str} ~ {crawl_end_str}{lead_note}'
@@ -17887,8 +17897,15 @@ def anomaly_coverage_status(
         need_crawl = True
         summary = f'库存有 {len(non_empty)} 个其他时段任务（{total_articles} 条），未覆盖 {target_start_str} ~ {target_end_str}，建议先补抓本期新闻'
 
+    if need_crawl and matched_articles >= 15 and merged:
+        gap = report_library.uncovered(s_dt, e_dt, merged)
+        if gap:
+            crawl_start_str, crawl_end_str = map(str, gap)
+            crawl_lead_days = 0
+            summary = f'库存覆盖 {pct}%，建议仅补抓 {crawl_start_str} ~ {crawl_end_str}'
     return {
         'status': status,
+        'shared_articles': len(shared),
         'need_crawl': need_crawl,
         'coverage_ratio': coverage_ratio,
         'source_kind': source_kind,
@@ -19191,6 +19208,38 @@ def _sync_reviewed_deep(run,deep,briefs):
     return anomaly_report_utils.deep_dive.sync_edits(deep,aligned)
 
 
+@app.post('/api/anomaly/feishu-draft')
+@require_admin
+def api_anomaly_feishu_draft():
+    import report_feishu
+    token, folder = os.getenv('GX_FEISHU_ACCESS_TOKEN'), os.getenv('GX_FEISHU_FOLDER_TOKEN')
+    if not (token and folder and logged_in()):
+        return forbidden_response()
+    if not request.is_json or request.headers.get('X-GX-Draft') != 'confirmed':
+        return forbidden_response()
+    if request.headers.get('Origin', '').rstrip('/') != request.host_url.rstrip('/'):
+        return forbidden_response()
+    if not request.content_length or request.content_length > 16 * 1024 * 1024:
+        return jsonify(ok=False, error='请缩小报告后再生成飞书草稿。'), 413
+    body = request_json_object()
+    try:
+        run = load_owned_anomaly_run(str(body.get('run_id') or ''))
+    except ValueError:
+        return jsonify(ok=False, error='找不到当前报告。'), 404
+    markup = body.get('html')
+    if not isinstance(markup, str) or not markup.strip():
+        return jsonify(ok=False, error='缺少报告内容。'), 400
+    publisher = report_feishu.Publisher(token)
+    try:
+        doc = publisher.publish(folder, str(run.get('country_label') or '') + ' NPS 归因草稿', markup)
+    except (report_feishu.PublishError, KeyError, TypeError, ValueError, IndexError):
+        message = '飞书未完成写入。请检查应用权限及报告格式。'
+        if publisher.document_id:
+            message += '请先检查部分写入的草稿 ' + publisher.document_id
+        return jsonify(ok=False, error=message), 502
+    return jsonify(ok=True, document_id=doc)
+
+
 @app.post('/api/anomaly/deep-dive-view')
 def api_anomaly_deep_dive_view():
     """网页预览二级指标大表；带上网页上改过的 platform_briefs 时，归因列用改后的句子。html 用于复制到飞书。"""
@@ -19333,12 +19382,13 @@ def _generate_anomaly_report(progress_callback, report_job_id, *, preview=False)
     quick_find_cached = list(run.get('quick_find_rows') or [])
     survey_only = raw_article_source == '__survey_only__'
     auto_source = raw_article_source == '__auto__'
+    shared = report_library.public_articles(country_code, effective_field_start, effective_field_end) if auto_source else []
     hydrate_flag = (str(request.form.get('hydrate_body') or '').strip() == '1') or (not auto_source)
     if survey_only:
         selected_sources = []
     elif auto_source:
         selected_sources = allowed_sources
-        if not selected_sources and not quick_find_cached:
+        if not selected_sources and not quick_find_cached and not shared:
             survey_only = True
     elif raw_article_source == ANOMALY_ALL_TASKS:
         selected_sources = allowed_sources
@@ -19358,6 +19408,8 @@ def _generate_anomaly_report(progress_callback, report_job_id, *, preview=False)
             if task_rows:
                 used_sources.append(article_source)
             rows.extend(task_rows)
+        if shared:
+            report_library.merge(rows, shared, anomaly_report_utils.article_url)
         if not survey_only and quick_find_cached:
             seen_qf = {
                 (anomaly_report_utils.article_url(r) or anomaly_report_utils.clean_text(r.get('title'))).lower()

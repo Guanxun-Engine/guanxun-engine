@@ -2002,7 +2002,9 @@ window.bindAnomalyModule = function bindAnomalyModule() {
     const badge = cov.status === 'empty' || !matched
       ? npsText('调研期暂无库存新闻', 'No saved news in the fieldwork window')
       : (cov.status === 'covered' || cov.status === 'partial') ? spanned : npsText('检测完成', 'Coverage checked');
-    const details = matched ? npsText(matched + ' 条新闻', matched + ' articles')
+    const shared = Number(cov.shared_articles) || 0;
+    const details = matched ? npsText(matched + ' 条新闻', matched + ' articles') +
+      (shared ? npsText(' · 共享库 ' + shared + ' 条', ' · Shared ' + shared) : '')
       : total ? npsText('其他时段有 ' + total + ' 条新闻', total + ' articles outside the period') : '';
     const confirmCov = $('anomaly-confirm-cov');
     if (confirmCov) {
@@ -2196,7 +2198,7 @@ window.bindAnomalyModule = function bindAnomalyModule() {
       const prevVal = select.value;
       const tasks = payload.tasks || [];
       const total = tasks.reduce((sum, task) => sum + (Number(task.article_count) || 0), 0);
-      const supplements = Number(payload.supplement_count) || 0;
+      const supplements = (Number(payload.supplement_count) || 0) + (Number(payload.coverage?.shared_articles) || 0);
       newsInventory = { articles: total, supplements };
       const newsLabel = total + supplements
         ? npsText('自动选择已有新闻（' + (total + supplements) + ' 条候选）', 'Auto-select available news (' + (total + supplements) + ' candidates)')
@@ -5178,6 +5180,35 @@ window.bindAnomalyModule = function bindAnomalyModule() {
     } catch (fallbackError) { copied = false; }
     return copied ? { ok: true, mode: 'plain' } : { ok: false, mode: '' };
   }
+  $('focus-feishu-draft')?.addEventListener('click', async (event) => {
+    const button = event.currentTarget, run = currentRun, report = currentReport;
+    if (button.disabled || !run || !report) return;
+    if (!window.confirm('将当前报告、图表和用户原声发送至管理员配置的飞书文件夹并新建草稿，文件夹成员可能可见。确认已获授权并完成脱敏？')) return;
+    button.disabled = true;
+    const target = $('anomaly-action-note');
+    try {
+      flushAllDrafts();
+      await insight.verify();
+      if (currentRun !== run || currentReport !== report) return;
+      const { html } = await feishuContent(run, report, edits);
+      if (currentRun !== run || currentReport !== report) return;
+      target.textContent = '正在写入飞书草稿，请勿重复提交。';
+      const data = await api('/api/anomaly/feishu-draft', {
+        method:'POST', headers:{'Content-Type':'application/json', 'X-GX-Draft':'confirmed'},
+        body: JSON.stringify({run_id:run.run_id, html})
+      });
+      if (currentRun === run) {
+        const link = document.createElement('a');
+        link.href = 'https://www.feishu.cn/docx/' + encodeURIComponent(data.document_id);
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = '打开飞书草稿';
+        target.replaceChildren(link);
+      }
+    } catch (err) {
+      if (currentRun === run) target.textContent = err.message + ' 重试前请先检查飞书文件夹。';
+    } finally { button.disabled = false; }
+  });
   $('anomaly-copy-feishu').addEventListener('click', async () => {
     if (!currentReport) return;
     flushAllDrafts();
@@ -5461,8 +5492,12 @@ window.bindAnomalyModule = function bindAnomalyModule() {
   const chartDialog = $('nps-chart-dialog');
   let activeChart = '', chartSource = null, chartDraft = '';
   function withCharts(deep, changes) {
-    return { ...deep, chartPrefs: (changes || {}).__extra?.charts || {} };
+    return { ...deep, chartPrefs: (changes || {}).__extra?.charts || {},
+      showPeers: $('focus-peers')?.checked !== false, highlightQuotes: !!$('focus-quotes')?.checked };
   }
+  ['focus-peers', 'focus-quotes'].forEach(id => $(id)?.addEventListener('change', () => {
+    if (chartSource?.deep) paintCharts();
+  }));
   function paintCharts() {
     const body = $('anomaly-deepdive-body');
     const { deep, appendix } = chartSource;

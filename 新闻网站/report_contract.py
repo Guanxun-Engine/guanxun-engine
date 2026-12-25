@@ -263,4 +263,4 @@ def drill_note(drill, sign, ask=None):
     picked = sorted(aligned, key=lambda i: -abs(i['curr'] - i['prev']))[:2]
     if picked:
         return who + '中，' + '、'.join(label(i) for i in picked) + '的提及率' + ('上升。' if direction > 0 else '下降。')
-    return who + '中，未见与指标变化同向的原因项。'
+    return ''
