@@ -1,13 +1,17 @@
 """Create short, direction-specific client copy without losing the underlying tables."""
 import re
 
-# Reviewer wording only. Metric names and respondents' own words also contain 可能, 有待, 无法确认 or 暂无.
+# Client copy carries no inference and no defensive wording. Any such sentence is dropped whole.
+# 推荐可能性 is a metric name, and 无法确认 / 有待提升 / 暂无物流更新 are respondents' own experiences.
 UNCERTAIN = re.compile(
-    r'可能(?:与|是因|因为|由于|源于|反映|带动|推动|提升|改善|缓解|有助)|有助于|不排除|'
-    r'待核实|待验证|(?:有待|需(?:要)?进一步)(?:核实|验证|确认|分析|研究|观察)|'
-    r'(?:暂缺|暂无|尚无|尚缺|缺少直接|缺乏直接)(?:的)?(?:依据|证据|材料)|证据不足|'
-    r'不足以(?:证明|说明|解释|判断|支撑)|尚不能(?:判断|确定|证明|确认|推断)|不能(?:直接)?推断|'
-    r'尚未证实|仅供参考|仅能说明个别经历|缺少受访者实际接触|未能核实|未经核实|未见与指标变化同向|未见可概括')
+    r'(?<!尽)可能(?!性)|或许|大概|似乎|疑似|推测|猜测|有望|或将|有助于|不排除|按常理|'
+    r'(?:带动|导致|推动|拉动|促使|使得)[^。；]{0,16}(?:评分|指标|分数|NPS|满意度)|'
+    r'待核|待复核|待验证|待观察|需(?:要)?进一步|'
+    r'(?:有待|仍需|尚需|还需|建议|另行|分别)(?:进一步|另行|分别|结合)?(?:核实|验证|确认|核查|核对)|'
+    r'(?:暂缺|暂无|尚无|尚缺|缺少|缺乏)(?:直接|可核对的?|的)?(?:依据|证据|材料|解释)|证据不足|'
+    r'不足以(?:证明|说明|解释|判断|支撑)|不能(?:直接|单独)?(?:推断|证明|判断因果)|'
+    r'尚(?:不|未)(?:能)?(?:判断|确定|证实|证明|确认|核实|一致|明确)|仅供|仅作|仅能说明|只能作|供核对|'
+    r'缺少受访者实际接触|未能核实|未经核实|未见(?:直指|本国|与指标|可概括|平台级)|同期材料|线索|本地模型提示')
 PEER = ('与竞品对比', '与竞品差距', 'VS ')
 DIRECTION = {'up': 1, 'down': -1}
 
@@ -22,8 +26,28 @@ def paragraph(value):
 
 def client_copy(value):
     """Discard the entire uncertain sentence. Never just remove its qualifier."""
-    return ''.join(s for s in re.split(r'(?<=[。！？\n])', value or '')
-                   if not UNCERTAIN.search(s)).strip()
+    return ''.join(s for s in re.split(r'(?<=[。！？；\n])', value or '')
+                   if not UNCERTAIN.search(s)).strip().rstrip('；')
+
+
+def clean_briefs(briefs, rebuild, brief_text):
+    """Last gate for generated claims, whichever template or model wrote them. Returns what was held back."""
+    held = []
+    for brief in briefs:
+        changed = False
+        for line in brief.get('rich') or []:
+            if line.get('manual') or line.get('added') or line.get('review_status'):
+                continue
+            claim = str(line.get('claim') or '').strip()
+            if not UNCERTAIN.search(claim):
+                continue
+            held.append({'platform': brief.get('platform') or '', 'text': claim})
+            line['claim'] = client_copy(claim)
+            line['segments'] = rebuild(line, line['claim'], line.get('refs') or [])
+            changed = True
+        if changed:
+            brief['attribution'] = brief_text(brief['rich'])
+    return held
 
 
 def segment_note(chart, minimum):

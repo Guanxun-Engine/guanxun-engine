@@ -171,8 +171,6 @@ def _comparison_summary(group, charts, drills, mine, other, market, min_base=50)
         observations.append(max(signals, key=lambda pair: pair[0])[1])
     if observations:
         parts.append(dd.para(dd.seg(''.join(observations))))
-    else:
-        parts.append(dd.para(dd.seg('差距原因待核实。', 'ref')))
     return parts
 
 

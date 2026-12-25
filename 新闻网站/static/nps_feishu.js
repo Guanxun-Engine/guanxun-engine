@@ -510,7 +510,7 @@
     if (nps) {
       html += p(b(block.period + ' ' + other + ' NPS ' + num(nps.other) + '，' + mine + ' NPS ' + num(nps.mine) + '，差值（' + mine + ' − ' + other + '） ') + span(signed(nps.gap) + ' pt', tone(nps.gap)) + b('。'));
     }
-    html += p(span('上期没有 ' + other + ' 的数据，这里只和 ' + mine + ' 比 ' + block.period + ' 同期，不代表季度涨跌。', 'ref'));
+    html += p(span('上期没有 ' + other + ' 的数据，这里只和 ' + mine + ' 比 ' + block.period + ' 同期。', 'ref'));
     const points = (block.lead.length ? '<li>' + b(other + ' 的优势  ') + list(block.lead, '领先') + '</li>' : '') + (block.lag.length ? '<li>' + b(other + ' 的短板  ') + list(block.lag, '落后') + '</li>' : '');
     html += points ? '<ul>' + points + '</ul>' : p(esc('各项指标与 ' + mine + ' 接近。'));
     return html + (block.rows.length ? table(COLS.map((c) => c[1]), COLS.map((c) => c[2]), block.rows.map((row) => newBrandRow(row, block, deep))) : '');
@@ -536,6 +536,8 @@
   const newBrands = (deep) => (deep.new_brands || []).map((x) => newBrandChapter(x, deep)).join('');
 
   // ---------- 品牌总结：NPS 一句 + 各指标圆点，用页面上改过的稿 ----------
+  // 与 report_focus.UNCERTAIN 一致：推断和防御性措辞不进客户稿
+  const HEDGED = /(?<!尽)可能(?!性)|或许|大概|似乎|疑似|推测|猜测|有望|或将|有助于|不排除|按常理|(?:带动|导致|推动|拉动|促使|使得)[^。；]{0,16}(?:评分|指标|分数|NPS|满意度)|待核|待复核|待验证|待观察|需(?:要)?进一步|(?:有待|仍需|尚需|还需|建议|另行|分别)(?:进一步|另行|分别|结合)?(?:核实|验证|确认|核查|核对)|(?:暂缺|暂无|尚无|尚缺|缺少|缺乏)(?:直接|可核对的?|的)?(?:依据|证据|材料|解释)|证据不足|不足以(?:证明|说明|解释|判断|支撑)|不能(?:直接|单独)?(?:推断|证明|判断因果)|尚(?:不|未)(?:能)?(?:判断|确定|证实|证明|确认|核实|一致|明确)|仅供|仅作|仅能说明|只能作|供核对|缺少受访者实际接触|未能核实|未经核实|未见(?:直指|本国|与指标|可概括|平台级)|同期材料|线索|本地模型提示/;
   function brandSummary(brief, platform) {
     const nps = (platform && platform.nps) || {};
     const lines = ((brief && brief.rich) || []).filter((l) => l && l.segments);
@@ -555,7 +557,7 @@
     const groups = lines.filter((l) => l.kind !== 'headline' && l.kind !== 'title');
     const bullets = groups.map((l) => {
       if (!l.manual && !l.added && !l.review_status &&
-          /可能(?:与|是因|因为|由于|源于|反映|带动|推动|提升|改善|缓解|有助)|有助于|(?:暂缺|尚缺|缺少直接)(?:的)?(?:依据|证据|材料)|待核实|尚未一致|本地模型提示/.test(l.claim || '')) return '';
+          HEDGED.test(l.claim || '')) return '';
       const cut = l.segments.findIndex((s) => s.style === 'ref' || s.style === 'link');
       const keep = (cut < 0 ? l.segments : l.segments.slice(0, cut)).filter((s) => !/^\[[+\-=−]\]\s*$/.test(s.text || ''));
       return keep.length ? '<li>' + segs(keep) + '</li>' : '';

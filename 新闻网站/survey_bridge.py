@@ -251,7 +251,10 @@ def _match(run,briefs,market,call,stats,rebuild,only,progress,*,screen=None):
         # Do not attribute a general statement to a specific platform or infer a trend from static terms.
         valid=[l for l in links if not (tasks[gid]['jp'] and (
             l['q']=='C7_12' and not re.search('平台|官方|商城|系统|网站',l['voice'])
-            or l['q']=='C7_1' and not re.search('以前|之前|现在|变得|改善|不再|过去|最近',l['voice'])))]
+            or l['q']=='C7_1' and not re.search('以前|之前|现在|变得|改善|不再|过去|最近',l['voice'])
+            or not run.get('audit_survey') and (
+                l['q']=='C8_6' and not re.search('安全|风险|欺诈|盗刷',l['voice'])
+                or l['q']=='C8_3' and not re.search('吸引|愿意|想加入',l['voice']))))]
         if len(valid)!=len(links):tasks[gid].pop('review_summary',None)
         accepted[gid]=valid
     full=partial=count=0
@@ -271,10 +274,6 @@ def _match(run,briefs,market,call,stats,rebuild,only,progress,*,screen=None):
                 claim=claim.rstrip('。')+'。'+byq[v['q']]['label']+'在'+ '、'.join(k.split(':')[-1].replace('P3M不发起','未发起者').replace('P3M发起','已发起者')+f'{g:+g}pt'for k,g in seg)
                 break
         claim=claim.rstrip('。')
-        if not run.get('audit_survey') and pack['jp']:
-            for entry in matches:
-                if entry['q']=='C8_6' and not re.search('安全|风险|欺诈|盗刷',entry['voice']):claim+='。这仅反映支付选择，安全性变化尚不明确'
-                if entry['q']=='C8_3' and not re.search('吸引|愿意|想加入',entry['voice']):claim+='。这反映规则理解，会员吸引力仍需核实'
         # Unmatched question IDs remain available in survey_match for internal review.
         if line.get('refs') and line.get('claim'):
             from report_focus import client_copy

@@ -462,7 +462,7 @@ def kpi_segment_changes(run: dict[str, Any], brand: str, limit: int = 3, why: st
         if min(row.get('n_prev') or MIN_SEGMENT_BASE, row.get('n_curr') or MIN_SEGMENT_BASE) < MIN_SEGMENT_BASE:
             continue
         label = str(row.get('segment_label') or segment).replace('：', ' ')
-        n = f"，n={int(row['n_prev'])}→{int(row['n_curr'])}" if row.get('n_prev') and row.get('n_curr') else '，两期样本量待核，仅供观察' 
+        n = f"，n={int(row['n_prev'])}→{int(row['n_curr'])}" if row.get('n_prev') and row.get('n_curr') else '' 
         items.append({'segment': label, 'group': row.get('segment_group') or '', 'key': segment, 'prev': row['prev'], 'curr': row['curr'],
                       'gap': row['gap'], 'n_prev': row.get('n_prev'), 'n_curr': row.get('n_curr'), 'drivers': [], 'cross': False,
                       'text': f"{label}：NPS {_fmt(row['prev'])} → {_fmt(row['curr'])}（{mr.comparison(row)} {_signed(row['gap'])}pt{n}）"})
@@ -826,8 +826,14 @@ def _policy_paragraphs(line):
         out.append(para(seg((theme or fact) + '。' if not theme else theme, 'bold')))
         out.append(para(seg(f"{day}  {issuer}" + (f'  {fact}。' if theme else ''), 'ref'),
                         seg('  '), seg('原文', 'link', url)))
-        # research_rules.assess reads these caveats from this text to down-weight the policy.
-        out[-1].append(seg('  '+event['timing']+' · '+event['scope'],'ref'))
+        # Caveats stay off the page. research_rules.assess reads the flag to down-weight the policy.
+        if '生效日未核实' in event['timing'] or event['scope'] == '覆盖未核实':
+            out[-1][0]['unverified'] = True
+        scope = event['scope'] if event['scope'] != '覆盖未核实' else ''
+        timing = event['timing'].replace('事件日期，生效日未核实', '').replace('，接触情况待核', '').strip('，')
+        context = ' · '.join(filter(None, (timing, scope)))
+        if context:
+            out[-1].append(seg('  ' + context, 'ref'))
         for other,source in event['sources'][1:]:
             out[-1].append(seg('  '+str(source.get('source_name') or urlsplit(other).hostname),'link',other))
     return out or [para(seg('待补', 'ref'))]
@@ -881,7 +887,7 @@ def _attribution_paragraphs(line, *, segments=(), drills=(), picked=()):
     pending = (not claim or literal or evidence in ('pending', 'missing')
                or bool(re.search(r'暂缺|暂无可核|具体原因待核实|缺少依据', claim)))
     if evidence == 'contradict':
-        return [para(seg('现有证据指向不同方向，原因待核实。', 'bold'))]
+        return []
     if not pending:
         # Suppress verbatim policy sentences and isolated repetitions of the KPI reading.
         kept = []
@@ -961,7 +967,7 @@ def scope_notes(platform):
     rows = platform.get('rows') or []
     notes = []
     if any(r.get('segment_tables') for r in rows):
-        notes.append('性别、年龄等分组可能重叠，贡献率仅在各自分组内解读。')
+        notes.append('性别、年龄的贡献率按各自分组计算。')
     if any(r.get('dimension') == '售后服务' for r in rows):
         notes.append('售后申请经历与近三个月是否发起售后是两种口径。')
     if any(r.get('dimension') == '跨境物流' for r in rows):
@@ -2004,7 +2010,7 @@ def sync_edits(deep: dict[str, Any] | None, briefs: list[dict[str, Any]]) -> dic
                     changed = policies != row['columns'].get('policy')
                     row = dict(row, columns=dict(row['columns'], policy=policies))
                     if changed and row.pop('synthesis',None):
-                        row['columns']['attribution'] = [para(seg('政策材料已修改，综合归因待核实。','ref'))]
+                        row['columns']['attribution'] = []
                         row['assessment'] = rules.assess(row,claim_review.evidence(row))
                         rules.voice_check([row])
                         claim_review.audit(row)
@@ -2066,7 +2072,7 @@ def sync_edits(deep: dict[str, Any] | None, briefs: list[dict[str, Any]]) -> dic
                 if columns != row['columns']:
                     updated.pop('synthesis',None)
                     if row.get('synthesis') and attribution == row['columns']['attribution']:
-                        columns['attribution'] = [para(seg('政策材料已修改，综合归因待核实。','ref'))]
+                        columns['attribution'] = []
                     updated['assessment'] = rules.assess(updated,claim_review.evidence(updated))
                     updated['editor_locked'] = True
                     rules.voice_check([updated])
