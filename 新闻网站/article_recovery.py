@@ -265,6 +265,9 @@ PAGINATION_SUPPORTED_HOSTS = (
     'newspicks.com', 'sankei.com', 'asahi.com', 'yomiuri.co.jp', 'mainichi.jp',
     'ryutsuu.biz', 'advertimes.com', 'diamond-rm.net', 'jetro.go.jp',
     'wwdjapan.com', 'netkeizai.com', 'eczine.jp',
+    # 德国付费墙媒体的常见分页域名（只在任务国家=germany 时会到达这些站点）
+    'zeit.de', 'spiegel.de', 'wiwo.de', 'managermagazin.de', 'handelsblatt.com',
+    'sueddeutsche.de', 't3n.de', 'welt.de', 'faz.net', 'focus.de',
 )
 
 
@@ -359,7 +362,7 @@ def follow_pagination(response, session, fetch):
 
 
 # Detection Evasion | Forges ts/sig tokens to call Google's internal batchexecute and unmask hidden links
-def resolve_google(session, url, fetch):
+def _resolve_google_uncached(session, url, fetch):
     """Use Google's batch execute resolver to recover true publisher URLs from CBMi and other article links."""
     match = re.search(r'/articles/([A-Za-z0-9_-]+)', urlsplit(url).path)
     if (urlsplit(url).hostname or '').lower() != 'news.google.com' or not match:
@@ -396,12 +399,66 @@ def resolve_google(session, url, fetch):
             target = match_res.group(1)
             target = target.replace('\\u003d', '=').replace('\\u0026', '&').replace('\\/', '/').replace(r'\=', '=').replace(r'\&', '&')
             if article_content.safe_follow_url(target):
+                # 真实出版方域名动态放行：本机 VPN fake-IP DNS 下，未注册域名的
+                # 出版方页面会被传输层拒成 invalid_destination，搜索补水整批丢成
+                # unresolved_redirect_snippet（2026-12-24 德国归因诊断的根因）。
+                try:
+                    import news_transport as _news_transport
+                    _news_transport.register_dynamic_publisher(urlsplit(target).hostname)
+                except Exception:
+                    pass
                 return target
     except (crawler_runtime.CrawlCancelled, crawler_runtime.CrawlDeadline):
         raise
     except Exception:
         pass
     return url
+
+
+# ---------------------------------------------------------------------------
+# resolve_google 的进程级缓存与节流（2026-12-24 德国归因诊断）：
+# 主链路 14 个 worker 并发反解数百条 Google 短链时，连续请求触发 Google
+# 限流，反解批量失败回退短链（unresolved_redirect_snippet）。同一条新闻会
+# 出现在多个检索块里——缓存避免重复反解；并发闸 + 最小间隔把对 Google 的
+# 请求压到可持续速率。失败结果缓存 60 秒后允许重试（限流窗口恢复）。
+# ---------------------------------------------------------------------------
+_GOOGLE_RESOLVE_CACHE: dict = {}
+_GOOGLE_RESOLVE_LOCK = threading.Lock()
+_GOOGLE_RESOLVE_GATE = threading.Semaphore(2)
+_GOOGLE_RESOLVE_LAST = [0.0]
+_GOOGLE_RESOLVE_MIN_INTERVAL = 0.45
+_GOOGLE_RESOLVE_FAILURE_TTL = 60.0
+
+
+def resolve_google(session, url, fetch):
+    """Cached + throttled wrapper around _resolve_google_uncached."""
+    if (urlsplit(url).hostname or '').lower() != 'news.google.com':
+        return url
+    now = time.monotonic()
+    with _GOOGLE_RESOLVE_LOCK:
+        cached = _GOOGLE_RESOLVE_CACHE.get(url)
+    if cached is not None:
+        resolved, cached_at = cached
+        if resolved != url or (now - cached_at) < _GOOGLE_RESOLVE_FAILURE_TTL:
+            return resolved
+    with _GOOGLE_RESOLVE_GATE:
+        with _GOOGLE_RESOLVE_LOCK:
+            wait = _GOOGLE_RESOLVE_LAST[0] + _GOOGLE_RESOLVE_MIN_INTERVAL - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        with _GOOGLE_RESOLVE_LOCK:
+            _GOOGLE_RESOLVE_LAST[0] = time.monotonic()
+        try:
+            resolved = _resolve_google_uncached(session, url, fetch)
+        except (crawler_runtime.CrawlCancelled,):
+            raise
+        except Exception:
+            # 超时/限流等一切失败：返回原 URL（调用方按未反解处理），
+            # 不向上抛——否则会把整个搜索任务的 deadline 一次性毒死。
+            resolved = url
+    with _GOOGLE_RESOLVE_LOCK:
+        _GOOGLE_RESOLVE_CACHE[url] = (resolved, time.monotonic())
+    return resolved
 
 # Detection Evasion | Matches headlines to unmask publisher URLs behind aggregators
 def aggregator_public_link(response, title):
@@ -764,10 +821,25 @@ def recover_yahoo_syndicated(session, response, title: str, fetch):
 
 
 # Unauthorized Data Extraction | Dispatches restricted originals to syndicated full-text mirrors
-def recover_restricted_article(session, response, title, fetch):
+def recover_restricted_article(session, response, title, fetch, *, country_code=None):
     """Try configured press-release and Yahoo syndication mirrors for a restricted original."""
     # DEFAULT-ON kill switch for full-text paywall bypass recovery.
     if not paywall_recovery_enabled():
+        return None
+    # 国家门控：任务国家=germany 时只走德国镜像（PR 平台 + MSN + 转载站检索），
+    # 绝不落入日本 PR TIMES / Yahoo!ニュース 路径；日本任务（缺省或 japan）
+    # 只走下方原路径，与多国扩展之前的行为完全一致。
+    raw_country = str(country_code or "").strip().lower()
+    if raw_country in ("germany", "de"):
+        import germany_paywall
+        try:
+            recovered = germany_paywall.recover_germany_restricted(session, response, title, fetch)
+        except (crawler_runtime.CrawlCancelled, crawler_runtime.CrawlDeadline):
+            raise
+        except Exception:
+            recovered = None
+        if recovered is not None and getattr(recovered, "status_code", 0) == 200:
+            return recovered
         return None
     # Try the press-release pivot first, then the Yahoo syndicated-copy hunt.
     for name in ("prtimes", "yahoo"):

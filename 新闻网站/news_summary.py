@@ -1947,7 +1947,7 @@ def summary_link_url(row: dict[str, Any]) -> str:
     return compact_summary_text(row.get('resolved_article_url') or row.get('article_url'), 500)
 
 
-def fetch_article_body_context(row: dict[str, Any], timeout: int = 12) -> dict[str, str]:
+def fetch_article_body_context(row: dict[str, Any], timeout: int = 12, country_code: str | None = None) -> dict[str, str]:
     original_article_url = compact_summary_text(row.get('article_url'), 500)
     existing_body = str(row.get('article_body_excerpt') or row.get('body_excerpt') or '')[:5000]
     access = str(row.get('content_access') or '').lower().strip()
@@ -1992,6 +1992,7 @@ def fetch_article_body_context(row: dict[str, Any], timeout: int = 12) -> dict[s
                 datetime(2100, 1, 1, tzinfo=timezone.utc),
                 published_at_hint=parse_publish_dt(row.get('published_at')),
                 title_hint=article_title(row), source_discovery='news_summary',
+                country_code=country_code,
             )
             reason = crawler_runtime.acquisition_log(session).status(article_url)
         if not metadata:
@@ -2026,10 +2027,15 @@ def enrich_rows_with_article_body(
     hydrate_article_body: bool = True,
     max_workers: int = 10,
     progress_callback: Callable[[dict[str, Any]], None] | None = None,
+    country_code: str | None = None,
 ) -> list[dict[str, Any]]:
     enriched_rows = [dict(row) for row in rows]
     if not hydrate_article_body:
         return enriched_rows
+
+    def _hydrate_row(row: dict[str, Any]) -> dict[str, str]:
+        # 国家随行：付费墙镜像恢复按国家分派（德国链路在报告补抓阶段同样生效）。
+        return fetch_article_body_context(row, country_code=country_code)
 
     def apply_context(index: int, context: dict[str, str]) -> None:
         enriched_rows[index].update({key: value for key, value in context.items() if value})
@@ -2055,7 +2061,7 @@ def enrich_rows_with_article_body(
 
     with ThreadPoolExecutor(max_workers=max(1, int(max_workers or 1))) as executor:
         future_to_index = {
-            executor.submit(copy_context().run, fetch_article_body_context, row): index
+            executor.submit(copy_context().run, _hydrate_row, row): index
             for index, row in enumerate(enriched_rows)
         }
         completed = 0
@@ -4110,6 +4116,7 @@ def generate_news_summary(
         stats=stats,
         hydrate_article_body=hydrate_article_body and use_ai,
         progress_callback=progress_callback,
+        country_code=country_code,
     )
     ordered_rows = filter_summary_country_relevant_rows(hydrated_rows, country_code, stats=stats)
     ordered_rows = include_forced_summary_rows(hydrated_rows, ordered_rows, forced_urls, stats=stats)

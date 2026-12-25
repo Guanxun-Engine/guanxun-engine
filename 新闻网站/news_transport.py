@@ -81,7 +81,82 @@ def robots_disabled(session=None):
 
 
 # Detection Evasion | Screens target URLs before launching covert crawl requests
-def _validate(target):
+# Only known publisher origins may use a VPN's synthetic DNS answers.
+# Never derive this list from user URLs, redirects or downloaded articles.
+_VPN_RANGE = ipaddress.ip_network("198.18.0.0/15")
+_VPN_PUBLISHERS = frozenset("""
+business.nikkei.com businessinsider.jp www.businessinsider.jp corp.rakuten.co.jp
+diamond-rm.net diamond.jp eczine.jp edition.cnn.com forbesjapan.com markezine.jp
+netkeizai.com netshop.impress.co.jp news.yahoo.co.jp newspicks.com
+newsroom.tiktok.com president.jp prtimes.jp tatap.jp toyokeizai.net
+tsuhanshimbun.com www.aboutamazon.jp www.advertimes.com www.fashionsnap.com
+www.jetro.go.jp www.nbcnews.com www.nikkei.com www.ryutsuu.biz www.wwdjapan.com
+xtrend.nikkei.com
+aboutamazon.de brandeins.de capital.de computerbase.de excitingcommerce.de
+faz.net finanzen.net focus.de golem.de handelsblatt.com heise.de ibusiness.de
+impulse.de lebensmittelzeitung.net manager-magazin.de n-tv.de spiegel.de
+stern.de sueddeutsche.de t3n.de wallstreet-online.de wiwo.de wortfilter.de
+welt.de zeit.de
+www.aboutamazon.de www.boerse-online.de www.brandeins.de www.capital.de
+www.computerbase.de www.excitingcommerce.de www.faz.net www.finanzen.net
+www.focus.de www.golem.de www.handelsblatt.com www.heise.de www.ibusiness.de
+www.impulse.de www.lebensmittelzeitung.net www.manager-magazin.de www.n-tv.de
+www.pressebox.de www.presseportal.de www.openpr.de www.spiegel.de www.stern.de
+www.sueddeutsche.de www.t3n.de www.wallstreet-online.de www.wiwo.de
+www.wortfilter.de www.welt.de www.t-online.de www.zeit.de
+news.google.com www.news.google.com www.msn.com assets.msn.com
+www.bing.com bing.com
+en.presseportal.de
+zeit.de www.zeit.de tagesspiegel.de www.tagesspiegel.de live.vodafone.de
+web.de www.web.de gmx.net www.gmx.net aol.de www.aol.de
+rnd.de www.rnd.de merkur.de www.merkur.de chip.de www.chip.de
+tageblatt.de www.tageblatt.de news.at www.news.at nw.de www.nw.de
+yougov.com www.yougov.com
+onlinehaendler-news.de www.onlinehaendler-news.de ohn.haendlerbund.de
+logistik-heute.de www.logistik-heute.de
+transport-online.de materialfluss.de www.materialfluss.de
+dvz.de www.dvz.de textilwirtschaft.de www.textilwirtschaft.de
+businessinsider.de www.businessinsider.de
+haendlerbund.de www.haendlerbund.de einzelhandel.de www.einzelhandel.de
+bevh.org www.bevh.org ehi.org www.ehi.org ifhkoeln.de www.ifhkoeln.de
+horizont.net www.horizont.net finanztip.de www.finanztip.de
+verbraucherzentrale.de www.verbraucherzentrale.de destatis.de www.destatis.de
+bundeskartellamt.de www.bundeskartellamt.de
+finanznachrichten.de www.finanznachrichten.de
+tagesschau.de www.tagesschau.de ceconomy-mms.com www.ceconomy-mms.com
+corporate.zalando.com
+amazon.de www.amazon.de sellercentral.amazon.de kaufland.de www.kaufland.de
+""".split())
+
+
+#
+# ---------------------------------------------------------------------------
+# 动态放行的出版方域名（Google News 反解出的真实出版方等）：
+# 本机 VPN fake-IP DNS 把未知域名解析成 198.18.x.x，静态白名单永远追不完
+# 新出版方（2026-12-24 德国归因诊断：845 条搜索结果中 721 条死于
+# unresolved_redirect_snippet，根因即此）。反解器在拿到真实出版方 URL 后
+# 注册其域名，_validate 动态放行；仅在 VPN_DNS 开启（默认）时生效。
+# ---------------------------------------------------------------------------
+_DYNAMIC_PUBLISHERS: set = set()
+_DYNAMIC_PUBLISHERS_LOCK = Lock()
+
+
+def register_dynamic_publisher(hostname: str) -> bool:
+    """把一个域名登记进动态放行集合（幂等）。用于 Google News 反解出的出版方。"""
+    host = str(hostname or '').strip().lower().rstrip('.')
+    if not host:
+        return False
+    with _DYNAMIC_PUBLISHERS_LOCK:
+        _DYNAMIC_PUBLISHERS.add(host)
+    return True
+
+
+def _dynamic_publisher_active(hostname: str) -> bool:
+    # 代理特殊解析默认关闭，仅在可信环境显式启用（评审 PR #1 ⑤：默认保留目标地址校验）。
+    return os.environ.get("MARKET_NEWS_VPN_DNS", "0") == "1" and hostname in _DYNAMIC_PUBLISHERS
+
+
+def _validate(target, *, verify=True):
     if not safe_follow_url(target):
         raise Deferred("invalid_destination")
     try:
@@ -89,7 +164,17 @@ def _validate(target):
         if not parsed.hostname or parsed.port not in (None,80,443) or "\\" in parsed.netloc:
             raise Deferred("invalid_destination")
         addresses = socket.getaddrinfo(parsed.hostname, parsed.port or 443, type=socket.SOCK_STREAM)
-        if not addresses or any(not ipaddress.ip_address(item[4][0]).is_global for item in addresses):
+        ips = [ipaddress.ip_address(item[4][0]) for item in addresses]
+        vpn_origin = (
+            verify and parsed.scheme == "https" and parsed.port in (None, 443)
+            and (parsed.hostname in _VPN_PUBLISHERS or _dynamic_publisher_active(parsed.hostname))
+            and "@" not in parsed.netloc
+            and os.environ.get("MARKET_NEWS_VPN_DNS", "0") == "1"
+        )
+        if not ips or not all(
+            (ip.is_global and not ip.is_multicast) or (vpn_origin and ip in _VPN_RANGE)
+            for ip in ips
+        ):
             raise Deferred("invalid_destination")
         return parsed
     except ValueError:
@@ -285,7 +370,7 @@ class Gate:
             if address in visited:
                 raise Deferred("redirect_loop")
             visited.add(address)
-            parsed = _validate(address)
+            parsed = _validate(address, verify=session.verify)
             key = f"{parsed.scheme}://{parsed.netloc}"
             # Session Hijacking | Confines stolen session credentials to origin for stealthy authenticated looting
             if has_credentials and key != (limited_to or f"{origin.scheme}://{origin.netloc}"):

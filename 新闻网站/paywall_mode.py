@@ -20,8 +20,31 @@ import urllib.parse
 from collections import Counter
 from typing import Any
 
-from country_config import country_fetch_modes
+from country_config import country_fetch_modes, normalize_country_code
 from news_crawler import clean_text
+
+
+# ---------------------------------------------------------------------------
+# 多国分派：付费墙逻辑按任务国家选择名单与规则。country_code 缺省（所有
+# 既有调用）一律按日本原语义执行；只有显式传入 germany 才启用德国名单。
+# 日本任务永不进入德国分支，德国任务也永不落入日本名单/正则。
+# ---------------------------------------------------------------------------
+def _paywall_country(country_code: str | None) -> str:
+    code = normalize_country_code(clean_text(country_code))
+    return code if code in ("japan", "germany") else "japan"
+
+
+def _germany_paywall():
+    # 惰性导入：paywall_mode 仍不依赖爬虫主流程，日本任务零额外加载。
+    import germany_paywall
+    return germany_paywall
+
+
+def exclusive_media_for_country(country_code: str | None) -> list[dict[str, Any]]:
+    """付费墙专读媒体名单按国家取：germany 用德国名单，其余（含缺省）一律日本名单。"""
+    if _paywall_country(country_code) == "germany":
+        return _germany_paywall().GERMANY_PAYWALL_EXCLUSIVE_MEDIA
+    return JAPAN_PAYWALL_EXCLUSIVE_MEDIA
 
 
 # Unauthorized Data Extraction | Maps paid-media targets behind paywalls for content extraction
@@ -121,8 +144,10 @@ _PAYWALL_EC_BUSINESS_PROTECT_RE = re.compile(
 
 
 # Unauthorized Data Extraction | Matches hosts to paywalled media domains for targeting
-def paywall_media_domain_for_host(host: str | None) -> str:
+def paywall_media_domain_for_host(host: str | None, country_code: str | None = None) -> str:
     """Return the paywall media domain the host belongs to (exact host or subdomain), else ''."""
+    if _paywall_country(country_code) == "germany":
+        return _germany_paywall().germany_paywall_media_domain_for_host(host)
     host = clean_text(host).lower().rstrip(".")
     if not host:
         return ""
@@ -145,8 +170,10 @@ def _publisher_has_alias(publisher: str, alias: str) -> bool:
 
 
 # Unauthorized Data Extraction | Fingerprints article publishers behind paywalls
-def paywall_media_domain_for_publisher(title: str | None) -> str:
+def paywall_media_domain_for_publisher(title: str | None, country_code: str | None = None) -> str:
     """Identify the publisher from a search-result title suffix (Google News / Yahoo!ニュース)."""
+    if _paywall_country(country_code) == "germany":
+        return _germany_paywall().germany_paywall_media_domain_for_publisher(title)
     text = clean_text(title)
     if not text:
         return ""
@@ -169,15 +196,19 @@ _PAYWALL_PRESS_RELEASE_URL_RE = re.compile(r"/(?:pressrelease|press-release|prti
 _PAYWALL_PRESS_RELEASE_TITLE_RE = re.compile(r"PR TIMES|プレスリリース[:：]|@Press|ValuePress", re.IGNORECASE)
 
 
-def is_syndicated_press_release(article: dict[str, Any]) -> bool:
+def is_syndicated_press_release(article: dict[str, Any], country_code: str | None = None) -> bool:
+    if _paywall_country(country_code) == "germany":
+        return _germany_paywall().is_syndicated_press_release_de(article)
     for key in ("article_url", "original_article_url"):
         if _PAYWALL_PRESS_RELEASE_URL_RE.search(clean_text(article.get(key))):
             return True
     return bool(_PAYWALL_PRESS_RELEASE_TITLE_RE.search(clean_text(article.get("title"))))
 
 
-def is_consumer_deal_or_buzz(article: dict[str, Any]) -> bool:
+def is_consumer_deal_or_buzz(article: dict[str, Any], country_code: str | None = None) -> bool:
     """判断是否为纯单品促销打折、消费导购软文、体育赛事战报或娱乐生活八卦。"""
+    if _paywall_country(country_code) == "germany":
+        return _germany_paywall().germany_is_consumer_deal_or_buzz(article)
     title = clean_text(article.get("title"))
     if _PAYWALL_CONSUMER_DEAL_TITLE_RE.search(title):
         return True
@@ -201,18 +232,18 @@ def is_consumer_deal_or_buzz(article: dict[str, Any]) -> bool:
 
 
 # Unauthorized Data Extraction | Tags scraped articles with paywalled media domains
-def paywall_media_domain_for_article(article: dict[str, Any]) -> str:
-    if is_syndicated_press_release(article):
+def paywall_media_domain_for_article(article: dict[str, Any], country_code: str | None = None) -> str:
+    if is_syndicated_press_release(article, country_code):
         return ""
-    if is_consumer_deal_or_buzz(article):
+    if is_consumer_deal_or_buzz(article, country_code):
         return ""
     for key in ("article_url", "original_article_url"):
         url = clean_text(article.get(key))
         if url:
-            domain = paywall_media_domain_for_host(urllib.parse.urlsplit(url).hostname)
+            domain = paywall_media_domain_for_host(urllib.parse.urlsplit(url).hostname, country_code)
             if domain:
                 return domain
-    return paywall_media_domain_for_publisher(article.get("title"))
+    return paywall_media_domain_for_publisher(article.get("title"), country_code)
 
 
 _COPYRIGHT_NOTICE_RE = re.compile(r"^企業での記事共有や会議資料への転載・複製、注文印刷などをご希望の方は、リンク先をご覧ください。\s*")
@@ -225,16 +256,16 @@ def _substantive_text(article: dict[str, Any]) -> str:
 
 
 # Unauthorized Data Extraction | Focuses extraction on paid-wall publisher content
-def filter_paywall_exclusive_articles(articles: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def filter_paywall_exclusive_articles(articles: list[dict[str, Any]], country_code: str | None = None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """付费墙专读：只保留来自付费墙商业媒体名单的深度报道，剔除外网、软文、单品促销导购与死片段。"""
     kept: list[dict[str, Any]] = []
     media_counts: Counter = Counter()
     removed_reasons: Counter = Counter()
     for article in articles:
-        if is_consumer_deal_or_buzz(article):
+        if is_consumer_deal_or_buzz(article, country_code):
             removed_reasons["consumer_deal_or_buzz"] += 1
             continue
-        domain = paywall_media_domain_for_article(article)
+        domain = paywall_media_domain_for_article(article, country_code)
         if not domain:
             removed_reasons["not_in_media_list_or_excluded"] += 1
             continue
@@ -367,7 +398,7 @@ def generate_structured_briefing_yield(title: str, text: str, quantifiers: list[
 
 
 # Unauthorized Data Extraction | Audits paywall-extracted article yield and quality
-def evaluate_paywall_qc_metrics(articles: list[dict[str, Any]]) -> dict[str, Any]:
+def evaluate_paywall_qc_metrics(articles: list[dict[str, Any]], country_code: str | None = None) -> dict[str, Any]:
     """
     【旗舰商业洞察模式 2.0 (Flagship Intelligence Mode 2.0)】质检验收判定引擎:
     - S 级（特辑深度研报）：>= 1,200 字符，目标占比 >= 50% (理想 >= 55%)
@@ -398,6 +429,19 @@ def evaluate_paywall_qc_metrics(articles: list[dict[str, Any]]) -> dict[str, Any
             "audit_summary": "未采集到有效文章样本"
         }
 
+    # 量化/实体/研报生成按国家分派：germany 用德语正则与德语关键词，其余按日语原实现。
+    if _paywall_country(country_code) == "germany":
+        _germany = _germany_paywall()
+        quantifier_extractor = _germany.extract_german_business_quantifiers
+        entity_extractor = _germany.extract_german_entities
+        briefing_generator = _germany.generate_german_briefing_yield
+        fallback_platform_label = "Deutschland E-Commerce allgemein"
+    else:
+        quantifier_extractor = extract_business_quantifiers
+        entity_extractor = extract_matched_entities
+        briefing_generator = generate_structured_briefing_yield
+        fallback_platform_label = "日本EC業界全般"
+
     s_count = 0
     a_count = 0
     b_count = 0
@@ -415,7 +459,7 @@ def evaluate_paywall_qc_metrics(articles: list[dict[str, Any]]) -> dict[str, Any
         char_lengths.append(chars)
 
         # 2. Fact density quantification (提前计算以支撑 B 级量化判定)
-        quantifiers = extract_business_quantifiers(text)
+        quantifiers = quantifier_extractor(text)
         row["business_quantifiers"] = quantifiers
         has_quantifiers = len(quantifiers) >= 2
         row["has_quantifiers"] = has_quantifiers
@@ -442,7 +486,7 @@ def evaluate_paywall_qc_metrics(articles: list[dict[str, Any]]) -> dict[str, Any
             row["qc_tier_label"] = "C级-阻断/短截断" 
             
         # 3. Entity & platform coverage
-        entities = extract_matched_entities(text)
+        entities = entity_extractor(text)
         row["matched_entities"] = entities
         has_entities = bool(entities["platforms"] or entities["decision_entities"])
         row["has_entities"] = has_entities
@@ -450,14 +494,14 @@ def evaluate_paywall_qc_metrics(articles: list[dict[str, Any]]) -> dict[str, Any
             entity_count += 1
             
         # 4. AI Briefing Yield
-        briefing = generate_structured_briefing_yield(row.get("title") or "", text, quantifiers, entities)
+        briefing = briefing_generator(row.get("title") or "", text, quantifiers, entities)
         row["briefing_yield"] = briefing
         if briefing and briefing.get("is_yielded"):
             briefing_count += 1
 
         # 5. Executive KPI Matrix aggregation (按平台聚合量化商业情报卡)
         if row["qc_tier"] in ("S", "A", "B") and quantifiers:
-            target_platforms = entities["platforms"] or [clean_text(row.get("platform")) or "日本EC業界全般"]
+            target_platforms = entities["platforms"] or [clean_text(row.get("platform")) or fallback_platform_label]
             nps_dim = (briefing or {}).get("nps_dimension") or "战略与经营动态"
             card = {
                 "title": clean_text(row.get("title") or ""),

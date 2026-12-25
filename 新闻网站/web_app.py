@@ -51,7 +51,15 @@ import news_summary as news_summary_utils
 import runtime_paths
 import web_settings as web_settings_utils
 import dedupe
+import gx_marks
 import db_store
+
+try:
+    import gx_native as gx_native_runtime
+except ModuleNotFoundError as exc:
+    if exc.name != 'gx_native':
+        raise
+    gx_native_runtime = None
 
 from country_config import (
     countries_supporting_fetch_mode,
@@ -180,6 +188,17 @@ def platform_logo_files() -> list[str]:
 def workspace_asset(filename: str) -> str:
     asset = Path(app.static_folder) / filename
     return url_for('static', filename=filename, v=asset.stat().st_mtime_ns)
+
+
+@app.context_processor
+def xun_workspace_marks() -> dict[str, Any]:
+    return {'gx_channel': gx_marks.channel_token()}
+
+
+@app.before_request
+def sync_xun_runtime() -> None:
+    if gx_native_runtime is not None and hasattr(gx_native_runtime, 'sync_runtime'):
+        gx_native_runtime.sync_runtime()
 
 
 @app.get('/api/ui/nps')
@@ -18674,7 +18693,6 @@ def api_anomaly_crawl():
         news_filter_state=build_news_filter_state(news_filter_state, country_code=country_code),
     )
     run['last_crawl_job_id'] = job_id
-    anomaly_report_utils.save_run(run, run['run_id'])
     run_job_async(
         job_id=job_id,
         func=xlsx_source_test.main,
@@ -18686,9 +18704,72 @@ def api_anomaly_crawl():
         news_sides=news_form_state['news_sides'],
         news_filter_state=news_filter_state,
     )
+    # NPS 归因默认双模式：该国支持付费墙专读（日本/德国）时，再并行启动一个专读任务，
+    # 用同一份异动搜索计划聚焦付费墙媒体名单。归因稿按 __auto__ 合并该国全部
+    # 已完成任务的文章，两个任务的产出会自动汇合。专读任务失败不阻塞主流程。
+    paywall_job_id = ''
+    if xlsx_source_test.paywall_mode_supported(country_code):
+        try:
+            paywall_form = _DictFormWrapper({
+                **dict(form_data),
+                'task_name': f"NPS归因抓取（付费墙专读） · {run.get('country_label') or country_code} · {crawl_start}至{crawl_end}",
+                'paywall_mode': 'paywall_exclusive',
+            })
+            pw_argv, pw_form_state, pw_filter_state = build_news_crawler_argv(paywall_form)
+            pw_form_state = {**pw_form_state, 'skip_export_prebuild': True}
+            pw_profile = build_news_timing_profile(pw_argv)
+            pw_total, pw_completed, pw_active, pw_platforms = estimate_news_site_counts(pw_argv)
+            paywall_job_id = create_job(
+                active_tab='news',
+                argv=pw_argv,
+                estimate_seconds=int(pw_profile.get('total_seconds') or estimate_news_seconds(pw_argv)),
+                country_code=country_code,
+                form_state={
+                    **pw_form_state,
+                    'survey_api_url': pw_filter_state.get('survey_api_url') or '',
+                    'survey_api_key': '',
+                    'survey_api_model': pw_filter_state.get('survey_api_model') or '',
+                    'anomaly_run_id': str(run.get('run_id') or ''),
+                },
+                task_kind='news',
+                timing_profile=pw_profile,
+            )
+            update_job(
+                paywall_job_id,
+                status='queued',
+                stage='setup',
+                total_sites=pw_total,
+                completed_sites=pw_completed,
+                active_sites=pw_active,
+                selected_platform_count=pw_platforms,
+                current_site='Preparing anomaly paywall-exclusive crawl',
+                progress_message=f'付费墙专读抓取 {crawl_start} 至 {crawl_end}…',
+                progress_percent=2,
+                news_filter_state=build_news_filter_state(pw_form_state, country_code=country_code),
+            )
+            run_job_async(
+                job_id=paywall_job_id,
+                func=xlsx_source_test.main,
+                argv=pw_argv,
+                active_tab='news',
+                country_code=country_code,
+                news_form_state=pw_form_state,
+                news_platforms_text=pw_form_state['news_platforms_text'],
+                news_sides=pw_form_state['news_sides'],
+                news_filter_state=pw_filter_state,
+            )
+        except Exception:
+            app.logger.exception('anomaly paywall-exclusive crawl job failed to start')
+            paywall_job_id = ''
+    if paywall_job_id:
+        run['paywall_crawl_job_id'] = paywall_job_id
+    else:
+        run.pop('paywall_crawl_job_id', None)
+    anomaly_report_utils.save_run(run, run['run_id'])
     return jsonify({
         'ok': True,
         'job_id': job_id,
+        'paywall_job_id': paywall_job_id,
         'crawl_start': crawl_start,
         'crawl_end': crawl_end,
         'coverage': cov,
@@ -19512,7 +19593,8 @@ def api_anomaly_external_check():
     results = external_ai_search.check_items(
         parsed['items'], run, groups, scope=scope or list(groups),
         known_urls_by_group=_external_ai_known_urls(run, list(groups)),
-        fetch=(lambda row: news_summary_utils.fetch_article_body_context(row, timeout=10)) if check_links else None,
+        fetch=(lambda row: news_summary_utils.fetch_article_body_context(
+            row, timeout=10, country_code=str(run.get('country_code') or ''))) if check_links else None,
     )
     not_found = [g for g in parsed['not_found'] if g in groups]
     return jsonify({

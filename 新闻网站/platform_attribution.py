@@ -885,43 +885,44 @@ def compose(sections, cards, quotes, claims=None, headlines=None):
                             break
             synthesized = (claims or {}).get(aid)
             if bg_only:
-                claim = '同期海外或行业存在相关政策与市场动态，但尚未检索到本国市场直接落地的公开依据（待核实）'
+                claim = '同期海外或行业存在相关政策与市场动态，未见本国市场直接落地的公开依据'
             elif synthesized and refs and direction_agrees(synthesized, sign):
                 claim = synthesized
             elif mechanisms:
                 claim = '；'.join(mechanisms).rstrip('。； ')
             elif rev_opposite_count and rev_aligned_count:
-                claim = '同期候选报道同时包含同向与反向线索，整体方向尚未一致（待核实具体日期与适用范围）'
+                claim = '同期候选报道同时包含同向与反向线索，整体方向尚未一致'
             elif rev_opposite_count and not rev_aligned_count:
-                claim = '本地模型提示候选报道方向可能与观测变化相反，暂缺同向直接依据（待核实适用时间与范围）'
+                claim = '本地模型提示候选报道方向与观测变化相反'
             elif review_mechanisms:
                 claim = '；'.join(review_mechanisms[:2]).rstrip('。； ')
             elif focus and sign == 'flat':
-                claim = '两期观测值持平' + ('，以下材料供核对同期背景' if refs else '，暂缺与该指标直接对应的材料，原因待核实')
+                claim = '两期观测值持平' + ('，以下材料供核对同期背景' if refs else '')
             elif focus and not refs:
-                claim = '暂缺与该指标直接对应的材料，原因待核实'
+                claim = ''
             elif refs and not any(r.get('card') for r in refs):
                 # 只有用户原声、没有新闻（例如只用指标和原声生成）：不能说“检索到报道”
-                claim = '用户原声提及相关体验变化，暂缺公开报道佐证（待核实）'
+                claim = '用户原声提及相关体验变化'
             elif refs and all(r.get('opposite') for r in refs if r.get('card')):
                 if sign == 'down' and dim_name == '价格与促销':
-                    claim = '同期主要检索到平台促销或投入动作（与指标回落方向相反），暂缺直接解释该项回落的负面报道，可能受活动覆盖范围、优惠门槛或竞品分流影响（待核实）'
+                    claim = '同期主要检索到平台促销或投入动作（与指标回落方向相反），暂缺直接解释该项回落的负面报道，可能受活动覆盖范围、优惠门槛或竞品分流影响'
                 elif sign == 'down':
-                    claim = '同期检索到的相关举措按常理应有助于该项改善（与指标回落方向相反），暂缺直接解释回落的公开报道（待核实）'
+                    claim = '同期检索到的相关举措按常理应有助于该项改善（与指标回落方向相反），暂缺直接解释回落的公开报道'
                 elif sign == 'up':
-                    claim = '同期主要检索到负面或争议报道（与指标提升方向相反），暂缺直接支撑该项提升的正面举措（待核实）'
+                    claim = '同期主要检索到负面或争议报道（与指标提升方向相反），暂缺直接支撑该项提升的正面举措'
                 else:
-                    claim = '同期检索到的公开报道方向与观测值不一致，具体原因待核实'
+                    claim = '同期检索到的公开报道方向与观测值不一致'
             elif refs:
                 card_refs = [r.get('card') for r in refs if r.get('card')]
                 if card_refs and all(bool(c.get('_is_macro_clue')) or '宏观动态' in str(c.get('role_reason') or '') for c in card_refs):
-                    claim = '同期行业或主要承运商存在相关动态，暂缺直指该平台的直接公开依据，是否波及全平台待核实'
+                    claim = '同期行业或主要承运商存在相关动态，未见直指该平台的公开依据'
                 elif card_refs and all(_is_shop_only_notice_card(c) for c in card_refs):
-                    claim = '仅检索到个别第三方店铺公告（样本范围较窄），暂缺平台级公开举措或系统性通报（待核实）'
+                    claim = '仅检索到个别第三方店铺公告，未见平台级公开举措'
                 else:
-                    claim = '结合同期市场动态与用户反馈（具体原因待核实）'
+                    claim = '结合同期市场动态与用户反馈'
             else:
-                claim = '暂缺可核对的解释材料，具体原因待核实'
+                # 无任何证据时不写防御性套话，留空（用户要求：没有就不如空着）。
+                claim = ''
             # 依据：灰色斜体，来源标签（官方/媒体/链接）是可点击的原文链接
             ref_segments = []
             for i, ref in enumerate(refs, 1):
@@ -946,7 +947,8 @@ def compose(sections, cards, quotes, claims=None, headlines=None):
                 if index:
                     segments.append({'text': '、'})
                 segments.extend(_metric_segments(r, gap, long))
-            segments.append({'text': f'：{claim}'})
+            if claim:
+                segments.append({'text': f'：{claim}'})
             segments.extend(ref_segments)
             lines.append(BULLET + ''.join(seg['text'] for seg in segments))
             group_quotes = [q for r, _ in changes for q in quotes.get((brand, r['question_id'], segment, section['horizon']), [])]
