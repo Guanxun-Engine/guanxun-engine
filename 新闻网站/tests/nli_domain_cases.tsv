@@ -1,0 +1,43 @@
+split	metric	label	text
+fit	配送速度快	aligned	本月起，消费者下单后收货时间普遍缩短。
+fit	配送速度快	opposite	台风阻断道路后，顾客等包裹的时间延长了。
+fit	配送速度快	unclear	运输公司拟增加车辆，尚未公布配送时效。
+fit	配送速度快	aligned	配送が速くなり、顧客は以前より早く商品を受け取れるようになった。
+fit	配送速度快	opposite	配達の遅延が続き、注文から到着までの時間が長くなった。
+fit	运费价格有竞争力	aligned	平台下调了普通订单的配送费，顾客每次付款比过去少两元。
+fit	运费价格有竞争力	opposite	通常配送の送料が今月から引き上げられた。
+fit	运费价格有竞争力	unclear	平台提高仓库租金，尚未调整消费者运费。
+fit	商品价格有竞争力	aligned	消费者结账时支付的商品价格比上月便宜了。
+fit	商品价格有竞争力	opposite	標準商品の販売価格が上がり、購入者の支払額が増えた。
+fit	商品价格有竞争力	unclear	平台宣布招商手续费调整，买家支付价格未变。
+fit	退款到账快	aligned	退款现在到账更快，平均等待时间缩短到两天。
+fit	退款到账快	opposite	処理の遅れにより、購入者への返金に以前より長い時間がかかっている。
+fit	退款到账快	unclear	退货申请比去年更多，公告没有提及退款到账时间。
+fit	商家正规可信	aligned	消费者调查发现买家比过去更信任平台上的商家。
+fit	商家正规可信	opposite	調査で販売者への消費者の信頼が以前より低下したことが分かった。
+fit	商家正规可信	unclear	平台下架涉嫌违规的店铺，未调查消费者对其余商家的看法。
+fit	退款到账快	aligned	Refunds now reach shoppers sooner than before.
+fit	配送速度快	opposite	Customers are waiting longer for their orders to arrive.
+fit	商品价格有竞争力	unclear	The retailer announced a larger marketing budget.
+fit	运费价格有竞争力	aligned	The standard delivery fee paid by customers was reduced.
+fit	退款到账快	opposite	The time taken to credit a refund to the buyer has increased.
+fit	商家正规可信	unclear	販売者向け管理画面のデザインを変更した。
+fit	商品价格有竞争力	aligned	新しい標準価格が導入され、消費者は同じ商品を以前より安く買える。
+test	配送速度快	aligned	以前は注文の翌々日に届いていたが、今では翌日に受け取れるようになった。
+test	配送速度快	opposite	暴雪导致到货平均推迟两天，顾客收件变慢。
+test	配送速度快	unclear	公司开始招募卡车司机，没有披露包裹到达时间。
+test	退款到账快	aligned	銀行への返金が購入者の口座に入るまでの日数が従来の半分に短縮された。
+test	退款到账快	opposite	退货已经签收，但退款入账由三天延长到十天。
+test	退款到账快	unclear	客户获准延长退货申请期限，退款速度保持不变。
+test	商品价格有竞争力	aligned	Shoppers paid less for the same basket after the permanent price cut.
+test	商品价格有竞争力	opposite	原材料涨价已反映到结账金额，同一件商品比以前更贵。
+test	商品价格有竞争力	unclear	輸入関税が変わったが、小売価格は据え置かれた。
+test	运费价格有竞争力	aligned	平台把标准订单配送费从十元调低到四元。
+test	运费价格有竞争力	opposite	購入者が通常注文で支払う配送料は先月より高くなった。
+test	运费价格有竞争力	unclear	物流中心增设了装卸泊位。
+test	商家正规可信	aligned	アンケートで利用者が出店者を以前より信頼していると回答した。
+test	商家正规可信	opposite	受访买家表示，他们对平台商家的信任比以前低了。
+test	商家正规可信	unclear	A counterfeit listing was removed. No customer sentiment data were provided.
+test	配送速度快	unclear	公司说暴雨可能导致延误，目前包裹仍按时送达。
+test	退款到账快	unclear	Refund requests are up, but there is no change in payout times.
+test	运费价格有竞争力	opposite	Delivery now costs buyers twice the previous standard fee.

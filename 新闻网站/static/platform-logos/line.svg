@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#06c755"/>
+  <rect x="13" y="19" width="38" height="26" rx="13" fill="#fff"/>
+  <text x="32" y="37" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="900" fill="#06c755">LINE</text>
+</svg>

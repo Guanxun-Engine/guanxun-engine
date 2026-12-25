@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 100" role="img" aria-labelledby="title">
+  <title id="title">KANTAR</title>
+  <defs>
+    <filter id="letter-depth" x="-8%" y="-18%" width="120%" height="150%">
+      <feDropShadow dx="2.6" dy="2.6" stdDeviation="0" flood-color="#d8b650" flood-opacity=".36"/>
+      <feDropShadow dx="4" dy="4" stdDeviation="0" flood-color="#050403" flood-opacity=".42"/>
+      <feDropShadow dx="0" dy="8" stdDeviation="7" flood-color="#000000" flood-opacity=".26"/>
+    </filter>
+    <linearGradient id="letter-highlight" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f2d779" stop-opacity=".44"/>
+      <stop offset=".24" stop-color="#ffffff" stop-opacity=".08"/>
+      <stop offset=".58" stop-color="#000000" stop-opacity=".02"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".22"/>
+    </linearGradient>
+    <filter id="bar-depth" x="-80%" y="-20%" width="260%" height="150%">
+      <feDropShadow dx="2" dy="3" stdDeviation="0" flood-color="#0a0803" flood-opacity=".42"/>
+      <feDropShadow dx="0" dy="7" stdDeviation="5" flood-color="#000000" flood-opacity=".26"/>
+    </filter>
+  </defs>
+  <rect x="12" y="18" width="8" height="64" fill="#d8b650"/>
+  <rect x="12" y="18" width="8" height="64" fill="#d8b650" filter="url(#bar-depth)"/>
+  <text x="28" y="75" fill="#d8b650" opacity=".42" font-family="Arial Black, Arial, Helvetica, sans-serif" font-size="66" font-weight="900" letter-spacing="0">KANTAR</text>
+  <text x="26" y="73" fill="#17140c" stroke="#d8b650" stroke-opacity=".56" stroke-width="1" font-family="Arial Black, Arial, Helvetica, sans-serif" font-size="66" font-weight="900" letter-spacing="0" filter="url(#letter-depth)">KANTAR</text>
+  <text x="26" y="73" fill="url(#letter-highlight)" opacity=".55" font-family="Arial Black, Arial, Helvetica, sans-serif" font-size="66" font-weight="900" letter-spacing="0">KANTAR</text>
+  <path d="M30 30 H324" stroke="#d8b650" stroke-opacity=".22" stroke-width="1.2"/>
+</svg>

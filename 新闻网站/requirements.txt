@@ -1,0 +1,17 @@
+beautifulsoup4
+deep-translator
+lxml
+openpyxl
+python-dateutil
+requests
+playwright>=1.50,<2
+tzdata
+flask
+gunicorn
+scrapling>=0.5.0
+curl_cffi>=0.17.0
+python-calamine>=0.9.1,<1
+onnxruntime>=1.20,<2
+tokenizers>=0.21,<1
+
+rank-bm25==0.2.2
