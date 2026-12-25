@@ -1,10 +1,13 @@
 """Create short, direction-specific client copy without losing the underlying tables."""
 import re
 
+# Reviewer wording only. Metric names and respondents' own words also contain 可能, 有待, 无法确认 or 暂无.
 UNCERTAIN = re.compile(
-    r'可能|或许|有助于|待核实|待验证|待确认|需(?:要)?进一步|有待|不排除|'
-    r'暂缺|尚无|暂无|证据不足|缺少直接|缺乏直接|无法(?:判断|确定|证实|证明|确认)|'
-    r'不能(?:判断|证明|确认)|不足以|尚不能|尚未证实|仅供参考|仅能说明个别经历|缺少受访者实际接触|不能直接推断|未能核实|未见与指标变化同向|未见可概括|尚缺|不能推断|未经核实')
+    r'可能(?:与|是因|因为|由于|源于|反映|带动|推动|提升|改善|缓解|有助)|有助于|不排除|'
+    r'待核实|待验证|(?:有待|需(?:要)?进一步)(?:核实|验证|确认|分析|研究|观察)|'
+    r'(?:暂缺|暂无|尚无|尚缺|缺少直接|缺乏直接)(?:的)?(?:依据|证据|材料)|证据不足|'
+    r'不足以(?:证明|说明|解释|判断|支撑)|尚不能(?:判断|确定|证明|确认|推断)|不能(?:直接)?推断|'
+    r'尚未证实|仅供参考|仅能说明个别经历|缺少受访者实际接触|未能核实|未经核实|未见与指标变化同向|未见可概括')
 PEER = ('与竞品对比', '与竞品差距', 'VS ')
 DIRECTION = {'up': 1, 'down': -1}
 
@@ -122,6 +125,9 @@ def finish(row):
 def highlights(deep):
     """Use finalized evidence-linked findings from the client platform only."""
     client = next((p for p in (deep or {}).get('platforms', []) if p.get('is_client')), {})
+    nps = client.get('nps') or {}
+    gap = 0 if None in (nps.get('prev'), nps.get('curr')) else nps['curr'] - nps['prev']
+    trend = 'up' if gap > 0 else 'down' if gap < 0 else ''
     found = {}
     for row in client.get('rows') or []:
         if (row.get('filtered') or row.get('horizon') == 'long' or row.get('editor_locked')
@@ -131,11 +137,14 @@ def highlights(deep):
         claim = row['synthesis'][0]['text']
         if not dim or UNCERTAIN.search(claim) or re.search(r'(?<![A-Za-z0-9])[A-Z]\d+[_-]\d+', claim):
             continue
-        rank = (bool(row.get('key_metrics')), len(set(row['synthesis'][0]['refs'])),
+        sign = row.get('sign')
+        against = bool(trend) and sign in DIRECTION and sign != trend
+        rank = (not against, bool(row.get('key_metrics')), len(set(row['synthesis'][0]['refs'])),
                 max((abs(t.get('gap') or 0) for t in row.get('sub_metric_items') or []
                      if t.get('qid') in (row.get('qids') or [])), default=0))
         if dim not in found or rank > found[dim][0]:
-            found[dim] = (rank, claim)
+            mark = f"（反向{'上升' if sign == 'up' else '下滑'}）" if against else ''
+            found[dim] = (rank, mark + claim)
     order = sorted(found, key=lambda dim: found[dim][0], reverse=True)
     return '\n'.join(f"{dim}｜{found[dim][1]}" for dim in order[:3])
 

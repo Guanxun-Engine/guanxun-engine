@@ -9,6 +9,7 @@ import time
 from urllib.parse import quote
 
 from bs4 import BeautifulSoup
+from bs4.element import Comment, NavigableString
 import requests
 
 
@@ -16,8 +17,48 @@ class PublishError(RuntimeError):
     """After a partial write the document id lets the operator inspect the draft."""
 
 
-def _text(value):
-    return {'block_type': 2, 'text': {'elements': [{'text_run': {'content': value}}]}}
+def _text(elements):
+    return {'block_type': 2, 'text': {'elements': elements}}
+
+
+def _run(content, link=''):
+    run = {'content': content}
+    if link:
+        run['text_element_style'] = {'link': {'url': quote(link, safe='')}}
+    return {'text_run': run}
+
+
+def _elements(node):
+    """Styled spans stay on their paragraph's line, and links stay clickable."""
+    lines = [[]]
+
+    def walk(item, link):
+        if isinstance(item, NavigableString):
+            if not isinstance(item, Comment):
+                lines[-1].append((str(item), link))
+            return
+        block = item.name in ('p', 'li', 'div', 'h1', 'h2', 'h3', 'br')
+        if block:
+            lines.append([])
+        href = item.get('href', '') if item.name == 'a' else ''
+        if href.startswith(('https://', 'http://')):
+            link = href
+        for child in item.children:
+            walk(child, link)
+        if block:
+            lines.append([])
+
+    walk(node, '')
+    elements = []
+    for line in lines:
+        if not ''.join(value for value, _ in line).strip():
+            continue
+        line[0] = (line[0][0].lstrip(), line[0][1])
+        line[-1] = (line[-1][0].rstrip(), line[-1][1])
+        if elements:
+            elements.append(_run('\n'))
+        elements.extend(_run(value, link) for value, link in line if value)
+    return elements
 
 
 class Publisher:
@@ -76,9 +117,9 @@ class Publisher:
             following = img.parent.find_next_sibling('p')
             if following and following.get_text(strip=True) == caption:
                 following.decompose()
-        value = cell.get_text('\n', strip=True)
-        if value:
-            self._append(parent, _text(value))
+        elements = _elements(cell)
+        if elements:
+            self._append(parent, _text(elements))
         for img in cell.find_all('img'):
             content = base64.b64decode(img['src'].split(',', 1)[1], validate=True)
             if not content.startswith(b'\x89PNG\r\n\x1a\n'):
@@ -101,9 +142,9 @@ class Publisher:
             if node.find_parent(['table', 'li']):
                 continue
             if node.name != 'table':
-                value = node.get_text(' ', strip=True)
-                if value:
-                    self._append(self.document_id, _text(value))
+                elements = _elements(node)
+                if elements:
+                    self._append(self.document_id, _text(elements))
                 continue
             rows = [r.find_all(['td', 'th'], recursive=False) for r in node.find_all('tr')]
             if not rows:

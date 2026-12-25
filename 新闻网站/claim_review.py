@@ -45,8 +45,8 @@ def check(text, refs, facts, sign):
         return '扩大证据范围'
     return ''
 
-def audit(row):
-    facts=evidence(row)
+def audit(row, facts=None):
+    facts=evidence(row) if facts is None else facts
     proposal={s['text']:s['refs'] for s in row.get('synthesis',[])}
     results=[]
     for p in row['columns'].get('attribution') or []:
@@ -109,14 +109,15 @@ def process(platforms, call=None):
     batch=[]
     focused = [evidence(row) for row in rows]
     for n,row in enumerate(rows):
-        facts=focused[n]
+        # The model and the rules need counter-evidence too; only the displayed columns are focused.
+        facts=original[n]
         if (row.get('filtered') or row.get('sign')=='flat' or row.get('editor_locked') or row.get('horizon')=='long' or row.get('evidence_grade')=='方向存在冲突'
             or not facts.get('performance') or not set(facts)&{'segment','drilldown','quotes'}):continue
         _clean_generated_notes(row)
         batch.append(dict(id=n,brand=row.get('platform'),dimension=row.get('dimension'),sign=row.get('sign'),
                           comparison='同期平台差值' if row.get('comparison_policies') else '跨期变化',facts=facts))
     accepted=0
-    for row, facts in zip(rows, focused):
+    for row, facts in zip(rows, original):
         row['assessment']=rules.assess(row,facts)
     rules.connect(platforms)
     for item in batch:
@@ -191,8 +192,8 @@ def process(platforms, call=None):
                 row['synthesis']=found
                 accepted+=1
     rules.voice_check(rows)
-    for row in rows:
-        audit(row)
+    for row, facts in zip(rows, original):
+        audit(row, facts)
         focus.finish(row)
     return dict(eligible=len(batch), accepted=accepted, requested=bool(call), requests=requests,
                 comparison_chars=focus.compare_inputs(original, focused),

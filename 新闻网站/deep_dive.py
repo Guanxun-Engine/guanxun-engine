@@ -826,11 +826,8 @@ def _policy_paragraphs(line):
         out.append(para(seg((theme or fact) + '。' if not theme else theme, 'bold')))
         out.append(para(seg(f"{day}  {issuer}" + (f'  {fact}。' if theme else ''), 'ref'),
                         seg('  '), seg('原文', 'link', url)))
-        scope = event['scope'] if event['scope'] != '覆盖未核实' else ''
-        timing = event['timing'].replace('，生效日未核实', '').replace('，接触情况待核', '')
-        context = ' · '.join(filter(None, (timing, scope)))
-        if context:
-            out[-1].append(seg('  ' + context, 'ref'))
+        # research_rules.assess reads these caveats from this text to down-weight the policy.
+        out[-1].append(seg('  '+event['timing']+' · '+event['scope'],'ref'))
         for other,source in event['sources'][1:]:
             out[-1].append(seg('  '+str(source.get('source_name') or urlsplit(other).hostname),'link',other))
     return out or [para(seg('待补', 'ref'))]

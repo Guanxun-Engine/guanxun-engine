@@ -98,6 +98,10 @@ window.bindAnomalyModule = function bindAnomalyModule() {
     '查找证据': 'Find evidence', '重新查找证据': 'Search again', '修改归因句': 'Edit attribution', '归因句': 'Attribution',
     '归因句不能为空；不想保留这条，可点「删除这条」，或先「标为待核实」。': 'The attribution cannot be empty. To drop this line use “Delete”, or mark it “Needs review”.',
     '保存措辞': 'Save wording', '标为待核实': 'Mark needs review', '展开全部引用': 'Show all sources', '取消待核实': 'Unmark needs review',
+    '常规筛选': 'Standard screening', '扩展筛选': 'Wider screening', '生成飞书草稿': 'Create Feishu draft',
+    '交付前请复核归因、政策关联和原声出处。': 'Review attributions, policy links and quote sources before delivery.',
+    '大表显示竞品对比': 'Show competitor comparison in the table', '原声重点标色': 'Highlight key phrases in quotes',
+    '仅影响大表预览和飞书复制': 'Affects only the table preview and Feishu copy',
     '在归因句后加“（待核实）”，提醒交付前再确认': 'Append “(待核实)” so it is checked before delivery',
     '在归因句后加“（待核实）”，提醒交付前再确认；再点一次取消': 'Append “(待核实)” so it is checked before delivery; click again to undo',
     '恢复原句': 'Restore original', '只恢复系统生成的归因句，不影响依据': 'Restore the generated attribution only; evidence is kept',
@@ -5600,8 +5604,12 @@ window.bindAnomalyModule = function bindAnomalyModule() {
     const review = [];
     const stats = report?.synthesis_stats;
     if (stats?.requested) review.push('<p>AI 综合归因采用 ' + Number(stats.accepted) + ' / ' + Number(stats.eligible) + ' 组，其余保留原稿</p>');
+    const held = (title, sentence) => review.push('<p><b>' + esc(title) + '</b> ' + esc(sentence) + '<br>'
+      + npsText('措辞不确定，未写入客户稿', 'Hedged wording, left out of the client copy') + '</p>');
+    for (const claim of currentReport?.stats?.claims_for_review || []) held(claim.platform, claim.text);
     for (const group of [...(report?.platforms || []), ...(report?.new_brands || [])]) {
       for (const row of group.rows || []) {
+        for (const sentence of row.internal_review || []) held([group.platform, row.dimension, ...(row.qids || [])].join(' · '), sentence);
         const notes = [];
         for (const a of row.assessment?.alternatives || []) {
           notes.push(a.topic + '（' + a.sources + '，' + a.note + '）');

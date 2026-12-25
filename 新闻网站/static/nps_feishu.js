@@ -555,7 +555,7 @@
     const groups = lines.filter((l) => l.kind !== 'headline' && l.kind !== 'title');
     const bullets = groups.map((l) => {
       if (!l.manual && !l.added && !l.review_status &&
-          /可能|有助于|暂缺|待核实|尚缺依据|缺少直接|尚未一致|本地模型提示/.test(l.claim || '')) return '';
+          /可能(?:与|是因|因为|由于|源于|反映|带动|推动|提升|改善|缓解|有助)|有助于|(?:暂缺|尚缺|缺少直接)(?:的)?(?:依据|证据|材料)|待核实|尚未一致|本地模型提示/.test(l.claim || '')) return '';
       const cut = l.segments.findIndex((s) => s.style === 'ref' || s.style === 'link');
       const keep = (cut < 0 ? l.segments : l.segments.slice(0, cut)).filter((s) => !/^\[[+\-=−]\]\s*$/.test(s.text || ''));
       return keep.length ? '<li>' + segs(keep) + '</li>' : '';

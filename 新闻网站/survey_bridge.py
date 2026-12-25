@@ -217,7 +217,9 @@ def _match(run,briefs,market,call,stats,rebuild,only,progress,*,screen=None):
     if not tasks:return
     if progress:progress({'phase':'write','message':f'正在核对 {len(tasks)} 组原声与指标'})
     def ask(batch):
-        payload=(screen or call)([dict(role='system',content=PROMPT),dict(role='user',content=json.dumps(batch,ensure_ascii=False))])
+        # The cheaper screening model is only safe where audit_links will review its matches.
+        model=screen if screen and run.get('audit_survey') and all(t.get('jp') for t in batch) else call
+        payload=model([dict(role='system',content=PROMPT),dict(role='user',content=json.dumps(batch,ensure_ascii=False))])
         items=payload['items']
         if sorted(x['id']for x in items)!=sorted(t['id'] for t in batch):raise ValueError('group mismatch')
         return {x['id']:validate(tasks[x['id']],x)for x in items}

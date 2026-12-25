@@ -2016,7 +2016,7 @@ def summary_context(summary,deep):
     if nps.get('prev') is None or nps.get('curr') is None or not nps.get('curr_period'):
         return summary
     sample = f"，n={nps['n_prev']}→{nps['n_curr']}" if nps.get('n_prev') and nps.get('n_curr') else ''
-    significance = ('，达到显著水平' if nps.get('significant') else '，未达显著水平') if nps.get('z') is not None else ''
+    significance = ('，达到显著水平' if nps.get('significant') else '，未达显著水平') if nps.get('z') is not None else '，显著性待核'
     lead = (f"{platform['platform']} · {metric_review.scope(nps)}　NPS {nps['prev']:.1f} → {nps['curr']:.1f}"
             f"（{nps['curr']-nps['prev']:+.1f}pt{sample}{significance}）。")
     return lead + ('\n'+summary if summary else '')
@@ -2341,8 +2341,10 @@ def generate_anomaly_report(
     stats['claim_failed_platform_count'] = failed_synthesis
     stats['platform_summary'] = platform_summary
     # Keep the parser usable for internal reviews, but don't turn a hedge into a claim.
-    stats['claims_for_review'] = [gid for gid, value in claims.items() if report_focus.UNCERTAIN.search(value)]
-    client_claims = {gid: value for gid, value in claims.items() if gid not in stats['claims_for_review']}
+    held = {gid: value for gid, value in claims.items() if report_focus.UNCERTAIN.search(value)}
+    client_claims = {gid: value for gid, value in claims.items() if gid not in held}
+    brand_of = {group['group_id']: brand for brand, groups in group_requests.items() for group in groups}
+    stats['claims_for_review'] = [{'platform': brand_of.get(gid, ''), 'text': value} for gid, value in held.items()]
     briefs = platform_attribution.compose(sections, attribution_cards, quotes, client_claims, headlines)
     case_library.attach_checks(briefs,cross)
     case_library.apply_profile(briefs,template_profile)

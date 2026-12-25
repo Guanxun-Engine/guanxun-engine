@@ -17900,9 +17900,11 @@ def anomaly_coverage_status(
     if need_crawl and matched_articles >= 15 and merged:
         gap = report_library.uncovered(s_dt, e_dt, merged)
         if gap:
-            crawl_start_str, crawl_end_str = map(str, gap)
-            crawl_lead_days = 0
-            summary = f'库存覆盖 {pct}%，建议仅补抓 {crawl_start_str} ~ {crawl_end_str}'
+            crawl_end_str = str(gap[1])
+            if gap[0] > s_dt:
+                crawl_start_str, crawl_lead_days, lead_note = str(gap[0]), 0, ''
+            # A gap from the first fieldwork day keeps the earlier start: pre-period events still matter.
+            summary = f'库存覆盖 {pct}%，建议仅补抓 {crawl_start_str} ~ {crawl_end_str}{lead_note}'
     return {
         'status': status,
         'shared_articles': len(shared),

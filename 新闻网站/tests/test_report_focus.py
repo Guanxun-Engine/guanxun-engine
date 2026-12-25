@@ -83,7 +83,7 @@ def test_offline_synthesis_and_final_summary():
     platform = {'platform':'Example', 'is_client': True, 'rows':[r]}
     def model(messages):
         payload = json.loads(messages[-1]['content'])
-        assert '配送准时。' not in payload[0]['facts']['drilldown']
+        assert '配送准时。' in payload[0]['facts']['drilldown']  # the model also sees counter-evidence
         return {'items':[{'id':0,'sentences':[dict(text='配送准时性下降，延迟送达反馈增加',
                                                    refs=['performance','drilldown'])]}]}
     stats = claim_review.process([platform], model)
