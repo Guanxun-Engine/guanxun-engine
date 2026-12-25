@@ -49,7 +49,7 @@ class ReviewBriefsTest(unittest.TestCase):
         self.assertNotIn('https://a', [s.get('url') for s in got['segments']])
         self.assertIn('https://b', [s.get('url') for s in got['segments']])
         self.assertEqual(got['evidence_status'], 'pending')
-        self.assertIn('原因待核实', out['attribution'])
+        self.assertIn(report.PERIOD_CLAIM, out['attribution'])
         # 页面送回的稿再导出：不再改动（保留人工修改）
         again = report.review_briefs([out], '2026-11-01')[0]
         self.assertEqual(again['rich'][0]['segments'], got['segments'])

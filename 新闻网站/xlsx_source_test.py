@@ -8953,11 +8953,15 @@ def collect_search_engine_promo_articles(
     site_clauses = build_site_restriction_clauses(site_domains)
     if site_clauses:
         # 媒体名单分批检索：每个任务按批拆开，避免 Bing 超限和综合媒体占满结果。
-        # Google News RSS 不吃 site: 子句（压缩后只会挤占 5 词预算或直接 0 条），
-        # 拆分只会 ×3 请求数、成倍放大软限流——只对 Bing 拆分。
+        # 仅德国例外：其 Google 查询会压缩成 ≤5 词纯关键词，site: 子句只会挤占
+        # 词预算并成倍放大软限流（2026-12-25 诊断：561 查询整轮 0 feed）；
+        # 其他国家维持原行为，google/bing 都拆分。google_topic 头条任务任何
+        # 国家都不拆分（query 是主题代码，拼上子句会构造出无效 URL）。
+        germany_mode = str(country_code).strip().lower() in ('germany', 'de')
         split_tasks: list[dict[str, Any]] = []
         for task in tasks:
-            if str(task.get("engine") or "").lower() != "bing":
+            engine_name = str(task.get("engine") or "").lower()
+            if engine_name not in ("bing", "google") or (germany_mode and engine_name == "google"):
                 split_tasks.append(task)
                 continue
             for clause in site_clauses:
@@ -8982,12 +8986,13 @@ def collect_search_engine_promo_articles(
     def _prefetch_engine_feeds(engine_tasks: list[tuple[int, dict[str, Any]]]) -> dict[int, tuple[list[dict[str, Any]], Exception | None]]:
         session = build_session()
         out: dict[int, tuple[list[dict[str, Any]], Exception | None]] = {}
+        # 节流与重试按诊断范围收窄到德国（2026-12-25：561 查询无间隔连发触发
+        # Google News RSS 软限流，整轮 0 feed）；其他国家维持原行为。
+        germany_gate = str(country_code).strip().lower() in ('germany', 'de')
         for idx, task in engine_tasks:
             feed_url = build_promo_search_feed_url(task["engine"], task["query"], country_code)
             engine_name = str(task.get("engine") or "").lower()
-            # Google News RSS 连续高频道查询会软限流：同样查询实测跑批时 0 条、
-            # 事后重放 4 条。空结果间隔重试一次 + 查询间最小间隔，防整轮补水归零。
-            max_attempts = 2 if engine_name.startswith("google") else 1
+            max_attempts = 2 if (engine_name.startswith("google") and germany_gate) else 1
             rows: list[dict[str, Any]] = []
             exc: Exception | None = None
             for attempt in range(max_attempts):
@@ -9008,7 +9013,7 @@ def collect_search_engine_promo_articles(
                     break
                 _sleep_with_cancel_check(1.2)
             out[idx] = (rows, exc)
-            if engine_name.startswith("google"):
+            if engine_name.startswith("google") and germany_gate:
                 _sleep_with_cancel_check(0.4)
         return out
 

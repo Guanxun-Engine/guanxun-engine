@@ -402,7 +402,7 @@ class AnomalyWebTest(unittest.TestCase):
         briefs = payload['platform_briefs']
         self.assertEqual([b['platform'] for b in briefs], ['Amazon'])
         text = briefs[0]['attribution']
-        for expected in ['+0.3 pt', '[=]', '两期观测值持平', '原因待核实']:
+        for expected in ['+0.3 pt', '[=]', '两期观测值持平']:
             self.assertIn(expected, text)
         # 交付正文按模板以 [+] / [-] / [=] 开头；“CS指定 · 显著性”只作为页面标记（focus_note）
         self.assertNotIn('CS指定', text)
@@ -1233,7 +1233,8 @@ class PlatformAttributionTest(unittest.TestCase):
             self.assertIn('(本期下降-2 pt，双期增长+3 pt)', briefs['TikTok Shop'])
             self.assertIn('Slower delivery.', briefs['TikTok Shop'])
             self.assertNotIn('Slower delivery.', briefs['Amazon'])
-            self.assertIn('暂缺可核对的解释材料', briefs['Amazon'])
+            # 无证据时归因句留空（2026-12-25 产品要求：没有证据就不写防御性套话），指标行照列。
+            self.assertNotIn('暂缺可核对的解释材料', briefs['Amazon'])
             workbook = load_workbook(result.excel_output_path)
             self.assertEqual(workbook.sheetnames[0], '平台归因')
             self.assertEqual([c.value for c in workbook.active[1]], ['平台', '归因', '来源链接'])
@@ -2062,7 +2063,7 @@ class JapanAttributionQualityTest(unittest.TestCase):
         # 都没写到主题时整组写“暂缺”，不拿无关新闻凑依据
         only_off = platform_attribution.compose([section], cards[2:3], {})[0]['attribution']
         self.assertNotIn('Azone', only_off)
-        self.assertIn('暂缺可核对的解释材料', only_off)
+        self.assertNotIn('暂缺可核对的解释材料', only_off)
 
     def test_topic_must_be_in_this_platforms_clause_and_follow_the_label(self):
         on_topic = platform_attribution.on_topic
@@ -2077,7 +2078,7 @@ class JapanAttributionQualityTest(unittest.TestCase):
         # 相反证据没写到本平台这一项时不列
         section = self._section('按指定方式放置包裹', -2.8, '物流配送')
         card = self._card(mixed['key_fact'], 'https://a.example/1', role='contradict', score=8)
-        self.assertIn('暂缺可核对的解释材料', platform_attribution.compose([section], [card], {})[0]['attribution'])
+        self.assertNotIn('暂缺可核对的解释材料', platform_attribution.compose([section], [card], {})[0]['attribution'])
 
     def test_repeated_source_tags_are_numbered(self):
         section = self._section('积分奖励有吸引力', 3.0, '价格与促销')
@@ -2128,7 +2129,7 @@ class JapanAttributionQualityTest(unittest.TestCase):
         section = self._section('商品品类丰富', 2.5, '商品丰富度')
         off_bg = {**self._card('Amazon打击假冒和盗版', 'https://x.example/b', role='background'), 'geo_scope': 'unknown', 'role_reason': '新闻主题与该组指标不直接对应'}
         out = platform_attribution.compose([section], [off_bg], {})[0]['attribution']
-        self.assertIn('暂缺可核对的解释材料', out)
+        self.assertNotIn('暂缺可核对的解释材料', out)
         self.assertNotIn('同期海外或行业', out)
 
         sec_speed = self._section('送货速度快', 3.2, '物流配送')

@@ -38,8 +38,12 @@ class CountryTimezoneTest(unittest.TestCase):
 
 
 class CountryFetchModesTest(unittest.TestCase):
-    def test_only_japan_supports_paywall_mode(self):
-        self.assertEqual(country_config.countries_supporting_fetch_mode('paywall_exclusive'), ['japan'])
+    def test_paywall_mode_supported_markets(self):
+        # 2026-12-25 德国接入付费墙专读双任务：paywall_exclusive 不再是日本独有。
+        self.assertEqual(
+            country_config.countries_supporting_fetch_mode('paywall_exclusive'),
+            ['japan', 'germany'],
+        )
 
     def test_every_country_supports_standard_mode(self):
         self.assertEqual(
@@ -54,7 +58,7 @@ class CountryFetchModesTest(unittest.TestCase):
 
     def test_paywall_rule_reads_the_country_config(self):
         self.assertTrue(paywall_mode.paywall_mode_supported('Japan'))
-        self.assertFalse(paywall_mode.paywall_mode_supported('germany'))
+        self.assertTrue(paywall_mode.paywall_mode_supported('germany'))
 
     def test_page_gets_country_list_from_the_server(self):
         template = (Path(__file__).resolve().parent.parent / 'templates' / 'user_app.html').read_text(encoding='utf-8')
