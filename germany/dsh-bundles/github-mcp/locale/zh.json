@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "GitHub MCP 连接",
+    "description": "接入 GitHub MCP 服务器（npx @modelcontextprotocol/server-github），让代理能搜索仓库、议题与拉取请求。启动 DSH 前设置 GITHUB_PERSONAL_ACCESS_TOKEN 可提高限额并访问私有仓库；不设则匿名访问公共仓库。",
+    "detail": "docs/DETAIL.md"
+  }
+}
