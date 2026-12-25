@@ -1,0 +1,834 @@
+/* ==========================================================================
+   观讯引擎 · 界面主题（2026-12-11 重做，12-12 改为灰蓝）
+   在 workspace.css 之后加载：统一外框、字体、按钮、输入框、表格和各页面卡片。颜色变量在 palette.css。
+   workspace.css 是多层历史样式叠起来的，这里用更具体的选择器（html body …）和 !important 盖住；
+   删掉 user_app.html 里引用本文件的那一行，就回到原来的样子。NPS 模块自己的样式在 nps.css。
+   ========================================================================== */
+
+/* 字重：旧样式里有大量 800–950 的粗字。600 及以上统一显示成半粗 600，400/500 照常。
+   本机的思源黑体（Noto Sans SC）是可变字体；没有这款字体的电脑会退到下一款字体，粗细照旧。 */
+@font-face{font-family:"UI Sans";src:local("Noto Sans SC"),local("NotoSansSC-Thin");font-weight:100 599}
+@font-face{font-family:"UI Sans";src:local("Noto Sans SC"),local("NotoSansSC-Thin");font-weight:600}
+
+:root{
+  --ui-font:"UI Sans","Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei","PingFang SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --ui-surface:#ffffff;
+  --ui-subtle:#f7f9fc;
+  --ui-hover:#f1f5fb;
+  --ui-border:#e3e8f0;
+  --ui-border-strong:#cfd7e3;
+  --ui-text:#101828;
+  --ui-text-2:#344054;
+  --ui-text-3:#667085;
+  --ui-text-4:#98a2b3;
+  --ui-ring:0 0 0 3px rgb(var(--ui-accent-2-rgb) / .22);
+  --ui-success:#067647;--ui-success-soft:#ecfdf3;--ui-success-line:#abefc6;
+  --ui-danger:#b42318;--ui-danger-soft:#fef3f2;--ui-danger-line:#fecdca;
+  --ui-warn:#b54708;--ui-warn-soft:#fffaeb;--ui-warn-line:#fedf89;
+  --ui-info:#175cd3;--ui-info-soft:#eff8ff;--ui-info-line:#b2ddff;
+  --ui-radius-sm:6px;--ui-radius:8px;--ui-radius-lg:12px;
+  --ui-shadow-sm:0 1px 2px rgba(16,24,40,.05);
+  --ui-shadow:0 1px 3px rgba(16,24,40,.07),0 1px 2px rgba(16,24,40,.04);
+  --ui-shadow-lg:0 16px 40px rgba(16,24,40,.14),0 4px 10px rgba(16,24,40,.05);
+  --ui-side-w:232px;
+  --ui-help-w:248px;
+}
+
+/* 侧栏图标（线条图标，用遮罩着色，跟随文字颜色） */
+:root{
+  --ui-ico-anomaly:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h16'/%3E%3Cpath d='M5 15.5l4.2-4.6 3.4 3L19 7'/%3E%3Cpath d='M14.6 7H19v4.4'/%3E%3C/svg%3E");
+  --ui-ico-task:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='16' height='16' rx='3'/%3E%3Cpath d='M8 9h8M8 13h8M8 17h5'/%3E%3C/svg%3E");
+  --ui-ico-range:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Ccircle cx='12' cy='12' r='3.2'/%3E%3Cpath d='M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3'/%3E%3C/svg%3E");
+  --ui-ico-brand-map:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 11.6V4.5a1 1 0 0 1 1-1h7.1L20.5 12.4a1.5 1.5 0 0 1 0 2.1l-6 6a1.5 1.5 0 0 1-2.1 0z'/%3E%3Ccircle cx='8' cy='8' r='1.4'/%3E%3C/svg%3E");
+  --ui-ico-confirm:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M8.2 12.4l2.6 2.6 5-5.2'/%3E%3C/svg%3E");
+  --ui-ico-api:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='6.5' y='6.5' width='11' height='11' rx='2.2'/%3E%3Cpath d='M10 3v3.5M14 3v3.5M10 17.5V21M14 17.5V21M3 10h3.5M3 14h3.5M17.5 10H21M17.5 14H21'/%3E%3C/svg%3E");
+  --ui-ico-url:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M3.5 12h17'/%3E%3Cpath d='M12 3.5c2.3 2.5 3.4 5.3 3.4 8.5s-1.1 6-3.4 8.5c-2.3-2.5-3.4-5.3-3.4-8.5s1.1-6 3.4-8.5z'/%3E%3C/svg%3E");
+  --ui-ico-account:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9.5' cy='8.5' r='3.5'/%3E%3Cpath d='M3.5 19.5c.6-3.1 3-5 6-5s5.4 1.9 6 5'/%3E%3Cpath d='M15.5 5.2a3.4 3.4 0 0 1 0 6.6M17.8 14.8c1.6.7 2.6 2.4 2.9 4.7'/%3E%3C/svg%3E");
+  --ui-ico-email:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5.5' width='17' height='13' rx='2.2'/%3E%3Cpath d='M4.5 7l7.5 6 7.5-6'/%3E%3C/svg%3E");
+  --ui-ico-template:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 3.5h7l4.5 4.5v12.5h-11.5z'/%3E%3Cpath d='M14 3.5V8h4.5'/%3E%3Cpath d='M10 13h5.5M10 16.5h5.5'/%3E%3C/svg%3E");
+  --ui-ico-help:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M9.7 9.4a2.4 2.4 0 1 1 3.3 2.2c-.6.3-1 .8-1 1.5v.6'/%3E%3Cpath d='M12 16.8h.01'/%3E%3C/svg%3E");
+  --ui-ico-logout:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.5 4.5h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-3'/%3E%3Cpath d='M10 8.2L6.2 12l3.8 3.8'/%3E%3Cpath d='M6.5 12H16'/%3E%3C/svg%3E");
+  --ui-ico-chevron:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
+}
+
+/* ---------- 底色与字体 ---------- */
+html body{
+  background:var(--ui-canvas-grad),var(--ui-canvas)!important;
+  color:var(--ui-text)!important;
+  font-family:var(--ui-font)!important;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+html body *:not(code):not(pre):not(kbd):not(samp):not(.is-html-mode){font-family:var(--ui-font)!important}
+html body::before,
+html body::after,
+html body .luxury-field,
+html body .app-sidebar::after{display:none!important}
+html body ::selection{background:rgb(var(--ui-accent-2-rgb) / .22)}
+html body .wrap{background:transparent!important}
+
+/* ---------- 侧栏 ---------- */
+html body .app-sidebar{
+  background:var(--ui-side-grad),var(--ui-side)!important;
+  border-right:1px solid var(--ui-side-line)!important;
+  box-shadow:none!important;
+  color:var(--ui-side-text)!important;
+}
+html body .app-sidebar .sidebar-brand{display:flex!important;align-items:center!important;gap:10px!important;margin:0!important;padding:4px 8px 18px!important;border:0!important;background:none!important;box-shadow:none!important}
+html body .app-sidebar .sidebar-logo-tile{
+  width:32px!important;height:32px!important;min-width:32px!important;display:grid!important;place-items:center!important;
+  border-radius:0!important;border:0!important;background:url("logo-mark.svg") center/32px 32px no-repeat!important;box-shadow:none!important;
+  color:transparent!important;font-size:0!important;font-weight:700!important;letter-spacing:0!important;
+}
+html body .app-sidebar .sidebar-brand-text{min-width:0;display:grid;gap:1px}
+html body .app-sidebar .sidebar-app-name{color:var(--ui-side-strong);font-size:15px;font-weight:600;line-height:1.3;letter-spacing:.01em;white-space:nowrap}
+html body .app-sidebar .sidebar-brand-name{color:var(--ui-side-muted)!important;font-size:12px!important;font-weight:500!important;line-height:1.3!important;letter-spacing:0!important;text-shadow:none!important;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+html body .app-sidebar .user-nav{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important;gap:2px!important}
+html body .app-sidebar .user-nav-section-label{
+  margin:14px 0 4px!important;padding:0 10px!important;color:var(--ui-side-muted)!important;
+  font-size:12px!important;font-weight:500!important;letter-spacing:.04em!important;text-transform:none!important;background:none!important;border:0!important;
+}
+html body .app-sidebar .user-nav-divider{height:0!important;margin:6px 0!important;border:0!important;background:none!important}
+html body .app-sidebar .user-nav-group{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important}
+
+/* 菜单项：一行文字 + 线条图标；选中时浅灰底、深字，左边一条细蓝线 */
+html body .app-sidebar .user-nav .mini-btn,
+html body .app-sidebar .user-nav-parent,
+html body .app-sidebar .sidebar-help,
+html body .app-sidebar .sidebar-logout{
+  position:relative!important;display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:10px!important;
+  width:100%!important;min-height:38px!important;height:auto!important;margin:0!important;padding:0 10px!important;
+  border:0!important;border-radius:8px!important;background:transparent!important;box-shadow:none!important;
+  color:var(--ui-side-text)!important;font-size:14px!important;font-weight:500!important;letter-spacing:0!important;line-height:1.3!important;
+  text-align:left!important;text-decoration:none!important;text-shadow:none!important;transform:none!important;cursor:pointer;
+  transition:background-color .12s ease,color .12s ease;
+}
+html body .app-sidebar .user-nav .mini-btn:is(.gx-intent,:hover:where(html:not(.gx-intent-ready) *)),
+html body .app-sidebar .user-nav-parent:is(.gx-intent,:hover:where(html:not(.gx-intent-ready) *)),
+html body .app-sidebar .sidebar-help:is(.gx-intent,:hover:where(html:not(.gx-intent-ready) *)),
+html body .app-sidebar .sidebar-logout:is(.gx-intent,:hover:where(html:not(.gx-intent-ready) *)){background:var(--ui-side-hover)!important;color:var(--ui-side-strong)!important}
+html body .app-sidebar .user-nav .mini-btn:focus-visible,
+html body .app-sidebar .user-nav-parent:focus-visible,
+html body .app-sidebar .sidebar-help:focus-visible,
+html body .app-sidebar .sidebar-logout:focus-visible{outline:2px solid rgb(var(--ui-accent-2-rgb) / .6)!important;outline-offset:1px!important}
+html body .app-sidebar .user-nav .mini-btn.is-active,
+html body .app-sidebar .user-nav-parent.is-active,
+html body .app-sidebar .user-nav-group:has(.mini-btn.is-active) > .user-nav-parent,
+html body .app-sidebar .sidebar-help.is-active,
+html body.help-drawer-open .app-sidebar .sidebar-help{background:var(--ui-side-active-bg)!important;color:var(--ui-side-active-text)!important;font-weight:600!important}
+html body .app-sidebar .user-nav .mini-btn.is-active::after,
+html body .app-sidebar .user-nav-parent.is-active > .ui-nav-bar{display:none}
+html body .app-sidebar .user-nav > .mini-btn.is-active,
+html body .app-sidebar .user-nav-parent.is-active{box-shadow:inset 3px 0 0 var(--ui-side-active-bar)!important}
+
+/* 图标 */
+html body .app-sidebar .user-nav .mini-btn::before,
+html body .app-sidebar .user-nav-parent::before,
+html body .app-sidebar .sidebar-help::before,
+html body .app-sidebar .sidebar-logout::before{
+  content:""!important;display:block!important;flex:none!important;position:static!important;
+  width:18px!important;height:18px!important;min-width:18px!important;margin:0!important;padding:0!important;
+  border:0!important;border-radius:0!important;box-shadow:none!important;transform:none!important;opacity:.9;
+  background:currentColor!important;
+  -webkit-mask:var(--ui-ico,var(--ui-ico-task)) center/18px 18px no-repeat;mask:var(--ui-ico,var(--ui-ico-task)) center/18px 18px no-repeat;
+}
+html body .app-sidebar [data-icon="anomaly"]{--ui-ico:var(--ui-ico-anomaly)}
+html body .app-sidebar [data-icon="task"]{--ui-ico:var(--ui-ico-task)}
+html body .app-sidebar [data-icon="range"]{--ui-ico:var(--ui-ico-range)}
+html body .app-sidebar [data-icon="brand-map"]{--ui-ico:var(--ui-ico-brand-map)}
+html body .app-sidebar [data-icon="confirm"]{--ui-ico:var(--ui-ico-confirm)}
+html body .app-sidebar [data-icon="api"]{--ui-ico:var(--ui-ico-api)}
+html body .app-sidebar [data-icon="url"]{--ui-ico:var(--ui-ico-url)}
+html body .app-sidebar [data-icon="account"]{--ui-ico:var(--ui-ico-account)}
+html body .app-sidebar [data-icon="email"]{--ui-ico:var(--ui-ico-email)}
+html body .app-sidebar [data-icon="template"]{--ui-ico:var(--ui-ico-template)}
+html body .app-sidebar .sidebar-help{--ui-ico:var(--ui-ico-help)}
+html body .app-sidebar .sidebar-logout{--ui-ico:var(--ui-ico-logout)}
+
+/* 「任务管理」右侧的折叠箭头 */
+html body .app-sidebar .user-nav-parent::after{
+  content:""!important;display:block!important;position:static!important;margin:0 0 0 auto!important;
+  width:16px!important;height:16px!important;border:0!important;background:currentColor!important;opacity:.55;
+  -webkit-mask:var(--ui-ico-chevron) center/16px 16px no-repeat;mask:var(--ui-ico-chevron) center/16px 16px no-repeat;
+  transition:transform .15s ease;
+}
+html body .app-sidebar .user-nav-group.is-open > .user-nav-parent::after,
+html body .app-sidebar .user-nav-parent[aria-expanded="true"]::after{transform:rotate(180deg)!important}
+html body .app-sidebar .sidebar-help::after{display:none!important}
+
+/* 子菜单：缩进、小一号 */
+html body .app-sidebar .user-nav-sublist{margin:2px 0 4px!important;padding:0 0 0 18px!important;border:0!important;background:none!important;box-shadow:none!important;gap:2px!important}
+html body .app-sidebar .user-nav .user-nav-sublist .mini-btn{min-height:34px!important;font-size:13px!important;padding:0 10px!important}
+html body .app-sidebar .user-nav .user-nav-sublist .mini-btn::before{width:16px!important;height:16px!important;min-width:16px!important;-webkit-mask-size:16px 16px;mask-size:16px 16px}
+html body .app-sidebar .user-nav .user-nav-sublist .mini-btn.is-active{box-shadow:none!important;background:var(--ui-side-hover)!important;color:var(--ui-side-active-text)!important}
+
+/* 底部：帮助、语言、退出 */
+html body .app-sidebar .language-switch{
+  display:inline-flex!important;gap:2px!important;padding:3px!important;margin:0!important;width:auto!important;
+  border:0!important;border-radius:8px!important;background:var(--ui-side-chip)!important;box-shadow:none!important;
+}
+html body .app-sidebar .language-option{
+  min-width:0!important;height:24px!important;padding:0 9px!important;border:0!important;border-radius:6px!important;
+  background:transparent!important;box-shadow:none!important;color:var(--ui-side-muted)!important;
+  font-size:12px!important;font-weight:600!important;letter-spacing:.02em!important;cursor:pointer;
+}
+html body .app-sidebar .language-option:is(.gx-intent,:hover:where(html:not(.gx-intent-ready) *)){color:var(--ui-side-strong)!important}
+html body .app-sidebar .language-option.is-active{background:var(--ui-side-chip-on)!important;color:var(--ui-side-strong)!important;box-shadow:0 1px 2px rgba(16,24,40,.08)!important}
+html body .app-sidebar .sidebar-logout{color:var(--ui-side-muted)!important}
+
+@media (min-width:901px){
+  html body .app-sidebar{width:var(--ui-side-w)!important;padding:18px 12px 14px!important}
+  html body .wrap{margin-left:var(--ui-side-w)!important;padding:28px 40px 56px!important;max-width:none!important}
+  html body .app-sidebar .language-switch{order:20;position:absolute!important;right:12px;bottom:17px}
+  html body .app-sidebar .sidebar-help{order:18;margin-top:8px!important}
+  html body .app-sidebar .sidebar-help-drawer{order:19}
+  html body .app-sidebar .sidebar-logout{order:21;width:auto!important;align-self:flex-start;margin-top:2px!important}
+  html body .app-sidebar .sidebar-spacer{order:17}
+  /* 帮助目录：紧挨侧栏展开 */
+  html body .sidebar-help-drawer{left:var(--ui-side-w)!important;width:var(--ui-help-w)!important}
+  html body.help-drawer-open .wrap,
+  html body:has(#user-help-section.is-active) .wrap{margin-left:var(--ui-side-w)!important}
+}
+
+/* ---------- 页面：去掉大白板和金色竖条，内容直接放在浅灰底上，里面的区块各自是白卡片 ---------- */
+html body .card.user-module{
+  background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+  padding:0!important;margin:0 auto!important;max-width:1480px;
+}
+html body .card.user-module::before,
+html body .card.user-module::after,
+html body .card.user-module.is-active::after{display:none!important}
+
+/* 页面标题：统一 24px，正常粗细 */
+html body .wrap .user-module h1{
+  margin:0 0 20px!important;color:var(--ui-text)!important;font-size:24px!important;font-weight:500!important;
+  line-height:1.3!important;letter-spacing:-.01em!important;text-shadow:none!important;background:none!important;-webkit-text-fill-color:currentColor!important;
+}
+html body .wrap .user-module h2{color:var(--ui-text)!important;font-weight:600!important;letter-spacing:0!important;text-shadow:none!important;-webkit-text-fill-color:currentColor!important}
+html body .wrap .user-module h3{color:var(--ui-text)!important;font-weight:600!important;letter-spacing:0!important;text-shadow:none!important}
+/* 新建任务、NPS 用的是同一个网格外壳：标题下 24px，卡片之间 16px */
+html body .wrap .create-shell{gap:16px}
+html body .wrap .create-shell > .create-heading h1{margin:0 0 8px!important}
+
+/* ==========================================================================
+   各页面：任务、新建任务、模型、网址、账号、帮助
+   旧样式按页面叠了很多层（带 id 和 !important），这里用同样的权重统一覆盖。
+   ========================================================================== */
+
+/* ---------- 页面底板：去掉奶油色渐变和大留白 ---------- */
+html body .wrap :is(#user-home-section,#user-help-section,#user-export-section,#user-results-section,#user-system-settings-section,#user-email-settings-section,#user-email-template-section,#user-create-range-section){background:transparent!important;background-image:none!important}
+html body .wrap :is(#user-export-section,#user-system-settings-section,#user-email-settings-section,#user-email-template-section) .system-settings-panel,
+html body .wrap #user-results-section .api-shell-panel{background:transparent!important;background-image:none!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;min-height:0!important}
+html body .wrap :is(.system-settings-panel,.api-shell-panel)::before,
+html body .wrap :is(.system-settings-panel,.api-shell-panel)::after{display:none!important}
+html body .wrap .user-module .system-settings-head{margin:0 0 20px!important;max-width:none!important;align-items:flex-start!important}
+html body .wrap .user-module .system-settings-head h1{margin:0!important}
+html body .wrap .user-module .system-settings-head p{margin:4px 0 0!important;color:var(--ui-text-3)!important;font-size:14px!important;font-weight:400!important;line-height:1.5!important}
+
+/* ---------- 按钮：主按钮石板灰，次按钮白底细边，图标按钮浅边框 ---------- */
+html body .wrap .user-module :is(.btn.task-new-btn,.btn.create-next-btn,.project-source-primary,.system-token-date-action.is-primary,.system-add-btn,.brand-add-primary,.help-video-btn.is-primary){
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;
+  min-height:38px!important;height:auto!important;padding:0 16px!important;
+  border:1px solid transparent!important;border-radius:var(--ui-radius)!important;
+  background:var(--ui-grad)!important;color:var(--ui-on-accent)!important;
+  font-size:14px!important;font-weight:600!important;letter-spacing:0!important;text-shadow:none!important;
+  box-shadow:var(--ui-btn-shadow)!important;transform:none!important;filter:none!important}
+html body .wrap .user-module :is(.btn.task-new-btn,.btn.create-next-btn,.project-source-primary,.system-token-date-action.is-primary,.system-add-btn,.brand-add-primary,.help-video-btn.is-primary):hover{background:var(--ui-grad-hover)!important;border-color:transparent!important;box-shadow:var(--ui-btn-shadow-hover)!important}
+html body .wrap .user-module :is(.btn.task-new-btn,.btn.create-next-btn,.project-source-primary,.system-token-date-action.is-primary,.system-add-btn,.brand-add-primary,.help-video-btn.is-primary):disabled{opacity:.5!important;cursor:not-allowed!important}
+html body .wrap .user-module :is(.system-token-date-action.is-secondary,.project-source-ghost,.brand-reset-btn,.api-model-test,#user-mapping-toggle,#add-custom-model-button,.help-video-btn:not(.is-primary)){
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;
+  min-height:36px!important;height:auto!important;padding:0 14px!important;
+  border:1px solid var(--ui-border-strong)!important;border-radius:var(--ui-radius)!important;
+  background:var(--ui-surface)!important;background-image:none!important;color:var(--ui-text-2)!important;
+  font-size:14px!important;font-weight:500!important;letter-spacing:0!important;text-shadow:none!important;
+  box-shadow:var(--ui-shadow-sm)!important;transform:none!important;filter:none!important}
+html body .wrap .user-module :is(.system-token-date-action.is-secondary,.project-source-ghost,.brand-reset-btn,.api-model-test,#user-mapping-toggle,#add-custom-model-button,.help-video-btn:not(.is-primary)):hover{border-color:#b9c0cb!important;background:var(--ui-subtle)!important;color:var(--ui-text)!important}
+html body .wrap .user-module :is(.task-action-btn,.file-share-action,.project-source-icon,.system-icon-btn,.mapping-delete-btn){background:var(--ui-surface)!important;background-image:none!important;border:1px solid var(--ui-border)!important;border-radius:var(--ui-radius)!important;color:var(--ui-text-3)!important;box-shadow:none!important}
+html body .wrap .user-module :is(.task-action-btn,.file-share-action,.project-source-icon,.system-icon-btn,.mapping-delete-btn):hover{background:var(--ui-subtle)!important;border-color:var(--ui-border-strong)!important;color:var(--ui-text)!important}
+html body .wrap .user-module :is(.task-delete-btn,.file-share-action.danger,.project-source-icon.danger,.system-icon-btn.danger,.mapping-delete-btn){color:var(--ui-danger)!important}
+html body .wrap .user-module :is(.task-delete-btn,.file-share-action.danger,.project-source-icon.danger,.system-icon-btn.danger,.mapping-delete-btn):hover{background:var(--ui-danger-soft)!important;border-color:var(--ui-danger-line)!important;color:var(--ui-danger)!important}
+
+/* ---------- 卡片 ---------- */
+html body .wrap .user-module :is(.task-stat-card,.task-table-card,.file-share-panel,.api-provider-card,.create-panel,.help-action-card,.email-panel){
+  background:var(--ui-surface)!important;background-image:none!important;border:1px solid var(--ui-border)!important;border-radius:var(--ui-radius-lg)!important;box-shadow:var(--ui-shadow-sm)!important}
+html body .wrap .user-module :is(.task-stat-card,.task-table-card,.file-share-panel,.api-provider-card,.create-panel,.help-action-card)::before{display:none!important}
+
+/* ---------- 搜索框、表格 ---------- */
+html body .wrap .user-module :is(.task-search,.file-share-search,.system-search){min-height:38px!important;border:1px solid var(--ui-border-strong)!important;border-radius:var(--ui-radius)!important;background:var(--ui-surface)!important;box-shadow:none!important}
+html body .wrap .user-module :is(.task-search,.file-share-search,.system-search):focus-within{border-color:var(--ui-accent)!important;box-shadow:var(--ui-ring)!important}
+html body .wrap .user-module :is(.task-search,.file-share-search,.system-search) input{border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;outline:0!important;color:var(--ui-text)!important}
+html body .wrap .user-module :is(.task-search,.file-share-search,.system-search) svg{color:var(--ui-text-4)!important;stroke:currentColor!important}
+html body .wrap .user-module :is(.task-table,.file-share-table,.project-source-table,.system-user-table,.system-token-top-table) th{background:var(--ui-subtle)!important;background-image:none!important;color:var(--ui-text-3)!important;font-size:12.5px!important;font-weight:600!important;border-color:var(--ui-border)!important;letter-spacing:0!important;text-transform:none!important}
+html body .wrap .user-module :is(.task-table,.file-share-table,.project-source-table,.system-user-table,.system-token-top-table) th *{color:inherit!important;font-size:inherit!important;font-weight:inherit!important}
+html body .wrap .user-module :is(.task-table,.file-share-table,.project-source-table,.system-user-table,.system-token-top-table) thead{background:var(--ui-subtle)!important}
+html body .wrap .user-module :is(.task-table,.file-share-table,.project-source-table,.system-user-table,.system-token-top-table) td{border-color:#eef0f3!important}
+
+/* ---------- 任务管理 ---------- */
+html body .wrap #user-home-section .task-topbar{align-items:center!important;margin:0 0 20px!important;padding:0!important;background:none!important;min-height:0!important}
+html body .wrap #user-home-section .task-title{margin:0!important}
+html body .wrap #user-home-section .task-stat-grid{gap:16px!important;margin-bottom:20px!important}
+html body .wrap #user-home-section .task-stat-card{min-height:0!important;padding:18px 20px!important;gap:14px!important;align-items:center!important}
+html body .wrap #user-home-section .task-icon{width:40px!important;height:40px!important;min-width:40px!important;flex:0 0 40px!important;border-radius:10px!important;background-image:none!important;box-shadow:none!important}
+html body .wrap #user-home-section .task-icon svg{width:22px!important;height:22px!important;fill:none!important;stroke:currentColor!important}
+html body .wrap #user-home-section .task-icon svg *{stroke:currentColor!important}
+html body .wrap #user-home-section .task-icon.blue{background:var(--ui-accent-2-soft)!important;color:var(--ui-accent-2)!important}
+html body .wrap #user-home-section .task-icon.green{background:var(--ui-success-soft)!important;color:var(--ui-success)!important}
+html body .wrap #user-home-section .task-icon.purple{background:var(--ui-accent-soft)!important;color:var(--ui-accent)!important}
+html body .wrap #user-home-section .task-icon.orange{background:#f1f3f6!important;color:#64748b!important}
+html body .wrap #user-home-section .task-stat-label{margin:0 0 2px!important;color:var(--ui-text-3)!important;font-size:13px!important;font-weight:500!important}
+html body .wrap #user-home-section .task-stat-value{color:var(--ui-text)!important;font-size:26px!important;font-weight:600!important;line-height:1.2!important}
+html body .wrap #user-home-section .task-stat-note{color:var(--ui-text-3)!important;font-size:12.5px!important;font-weight:400!important}
+html body .wrap #user-home-section .task-tab{color:var(--ui-text-3)!important;font-size:14px!important;font-weight:500!important}
+html body .wrap #user-home-section .task-tab:hover{color:var(--ui-text)!important}
+html body .wrap #user-home-section .task-tab.is-active{color:var(--ui-text)!important;font-weight:600!important}
+html body .wrap #user-home-section .task-count{background:var(--ui-hover)!important;color:var(--ui-text-3)!important;font-weight:500!important}
+html body .wrap #user-home-section .task-tab.is-active::after{background:var(--ui-accent-2)!important;box-shadow:none!important;border-radius:2px}
+html body .wrap #user-home-section .task-tab.is-active .task-count{background:var(--ui-accent-soft)!important;color:var(--ui-accent-ink)!important}
+html body .wrap #user-home-section .task-badge{font-weight:500!important;border-radius:999px!important}
+html body .wrap #user-home-section .task-badge.red{background:var(--ui-danger-soft)!important;color:var(--ui-danger)!important}
+html body .wrap #user-home-section .task-badge.green{background:var(--ui-success-soft)!important;color:var(--ui-success)!important}
+html body .wrap #user-home-section .task-badge.gray{background:var(--ui-hover)!important;color:var(--ui-text-3)!important}
+html body .wrap #user-home-section .task-count-badge{background:var(--ui-accent-soft)!important;color:var(--ui-accent-ink)!important;font-weight:500!important}
+html body .wrap #user-home-section .task-group-toggle{background:var(--ui-hover)!important;color:var(--ui-text-3)!important}
+html body .wrap #user-home-section .task-bar{background:#e8edf5!important}
+html body .wrap #user-home-section .task-bar:is(.blue,.orange,.purple,.gold) > span{background:var(--ui-grad-progress)!important}
+html body .wrap #user-home-section .task-bar.red > span{background:#f04438!important;background-image:none!important}
+html body .wrap #user-home-section .task-bar.green > span{background:#17b26a!important;background-image:none!important}
+html body .wrap #user-home-section .task-footer{background:var(--ui-subtle)!important;border-top:1px solid var(--ui-border)!important;color:var(--ui-text-3)!important}
+html body .wrap #user-home-section .task-brand-more,html body .wrap #user-home-section .file-share-brand-more{background:var(--ui-hover)!important;color:var(--ui-text-3)!important;font-weight:500!important}
+html body .wrap #user-home-section .file-share-title{gap:10px!important;color:var(--ui-text)!important}
+html body .wrap #user-home-section .file-share-title > span{font-size:16px!important;font-weight:600!important}
+html body .wrap #user-home-section .file-share-title > span:first-child{display:inline-grid!important;place-items:center!important;width:32px!important;height:32px!important;border-radius:8px!important;background:var(--ui-accent-soft)!important;background-image:none!important;color:var(--ui-accent-ink)!important;box-shadow:none!important}
+html body .wrap #user-home-section .file-share-title > span:first-child svg{width:18px!important;height:18px!important;fill:none!important;stroke:currentColor!important}
+html body .wrap #user-home-section .file-share-table-wrap{background:var(--ui-surface)!important;border-color:var(--ui-border)!important}
+html body .wrap #user-home-section .file-share-muted{font-weight:400!important;color:var(--ui-text-3)!important}
+
+/* ---------- 新建任务 ---------- */
+html body .wrap #user-create-range-section .create-steps{background:var(--ui-surface)!important;background-image:none!important;border:1px solid var(--ui-border)!important;border-radius:var(--ui-radius-lg)!important;box-shadow:var(--ui-shadow-sm)!important}
+html body .wrap #user-create-range-section .create-step{background:transparent!important;color:var(--ui-text-3)!important}
+html body .wrap #user-create-range-section .create-step > span:first-child{background:var(--ui-hover)!important;background-image:none!important;border:0!important;color:var(--ui-text-3)!important;font-size:13px!important;font-weight:600!important;box-shadow:none!important}
+html body .wrap #user-create-range-section .create-step > span:last-child{color:inherit!important;font-size:14px!important;font-weight:500!important}
+html body .wrap #user-create-range-section .create-step.is-active{color:var(--ui-text)!important}
+html body .wrap #user-create-range-section .create-step.is-active > span:first-child{background:var(--ui-accent)!important;color:var(--ui-on-accent)!important}
+html body .wrap #user-create-range-section .create-step.is-active > span:last-child{font-weight:600!important}
+html body .wrap #user-create-range-section .create-panel-title{font-size:18px!important;font-weight:600!important}
+html body .wrap #user-create-range-section :is(.range-country-select,.range-ai-trigger,.brand-preset-trigger){min-height:40px!important;border:1px solid var(--ui-border-strong)!important;border-radius:var(--ui-radius)!important;background:var(--ui-surface)!important;background-image:none!important;box-shadow:none!important;color:var(--ui-text)!important;font-weight:400!important}
+html body .wrap #user-create-range-section .range-chip-btn{border:1px solid var(--ui-border)!important;border-radius:var(--ui-radius)!important;background:var(--ui-surface)!important;background-image:none!important;color:var(--ui-text-2)!important;font-size:13px!important;font-weight:500!important;box-shadow:none!important}
+html body .wrap #user-create-range-section .range-chip-btn:hover{border-color:var(--ui-border-strong)!important;background:var(--ui-subtle)!important}
+html body .wrap #user-create-range-section .range-chip-btn.is-active{border-color:var(--ui-accent)!important;background:var(--ui-accent-soft)!important;color:var(--ui-accent-ink)!important;font-weight:600!important;box-shadow:inset 0 0 0 1px var(--ui-accent)!important}
+html body .wrap #user-create-range-section .range-ai-result{color:var(--ui-text-3)!important;font-size:13px!important;font-weight:500!important}
+html body .wrap #user-create-range-section .platform-empty{background:var(--ui-subtle)!important;background-image:none!important;border:1px dashed var(--ui-border-strong)!important;color:var(--ui-text-3)!important;font-weight:400!important}
+html body .wrap #user-create-range-section .empty-brand-icon{background:var(--ui-surface)!important;border:1px solid var(--ui-border)!important}
+html body .wrap #user-create-range-section .platform-brand-divider{background:var(--ui-border)!important;background-image:none!important}
+html body .wrap #user-create-range-section .create-mapping-slot{background:transparent!important;background-image:none!important}
+html body .wrap #user-create-range-section .mapping-template-title{font-size:16px!important;font-weight:600!important}
+html body .wrap #user-create-range-section .mapping-template-dropzone{background:var(--ui-subtle)!important;background-image:none!important;border:1.5px dashed var(--ui-border-strong)!important;box-shadow:none!important}
+html body .wrap #user-create-range-section .mapping-template-dropzone:hover{border-color:var(--ui-accent)!important;background:var(--ui-accent-soft)!important}
+html body .wrap #user-create-range-section .mapping-insert-btn{background:var(--ui-accent)!important;background-image:none!important;color:var(--ui-on-accent)!important;box-shadow:none!important}
+html body .wrap #user-create-range-section .mapping-insert-line{background:var(--ui-accent)!important}
+html body .wrap #user-create-range-section .mapping-platform-token{background:var(--ui-accent-soft)!important;color:var(--ui-accent-ink)!important;font-weight:500!important}
+html body .wrap #user-create-range-section .create-ghost-btn{color:var(--ui-text-2)!important;font-weight:500!important}
+html body .wrap #user-create-range-section textarea{border:1px solid var(--ui-border-strong)!important;border-radius:var(--ui-radius)!important;background:var(--ui-surface)!important;box-shadow:none!important}
+
+/* ---------- 模型管理 ---------- */
+html body .wrap #user-results-section .api-provider-card{padding:24px 28px!important;margin-bottom:16px!important}
+html body .wrap #user-results-section .api-provider-logo{background:var(--ui-surface)!important;background-image:none!important;border:1px solid var(--ui-border)!important;border-radius:10px!important;box-shadow:none!important}
+html body .wrap #user-results-section .api-provider-name{color:var(--ui-text)!important;font-size:18px!important;font-weight:600!important}
+html body .wrap #user-results-section .api-provider-url{color:var(--ui-text-3)!important;font-size:13px!important;font-weight:400!important}
+html body .wrap #user-results-section .api-model-count{height:auto!important;min-height:0!important;padding:3px 10px!important;border:0!important;border-radius:999px!important;background:var(--ui-hover)!important;color:var(--ui-text-2)!important;font-size:12.5px!important;font-weight:500!important;box-shadow:none!important}
+html body .wrap #user-results-section .api-model-pill{min-height:32px!important;border:1px solid var(--ui-border-strong)!important;border-radius:var(--ui-radius)!important;background:var(--ui-surface)!important;background-image:none!important;color:var(--ui-text-2)!important;font-size:13px!important;font-weight:500!important;box-shadow:none!important;transform:none!important}
+html body .wrap #user-results-section .api-model-pill.is-selected{border-color:var(--ui-accent)!important;background:var(--ui-accent-soft)!important;color:var(--ui-accent-ink)!important;font-weight:600!important;box-shadow:inset 0 0 0 1px var(--ui-accent)!important}
+html body .wrap #user-results-section .api-model-inline-state{color:var(--ui-text-3)!important;font-size:13px!important;font-weight:500!important}
+html body .wrap #user-results-section .api-token-quota{background:var(--ui-subtle)!important;background-image:none!important;border:1px solid var(--ui-border)!important;border-radius:var(--ui-radius)!important;box-shadow:none!important}
+html body .wrap #user-results-section .api-token-quota span{color:var(--ui-text-2)!important}
+html body .wrap #user-results-section .api-token-quota-amount{color:var(--ui-text-3)!important;font-weight:500!important}
+html body .wrap #user-results-section .api-token-quota-percent{border:1px solid var(--ui-border)!important;background:var(--ui-surface)!important;color:var(--ui-text-2)!important;font-weight:500!important}
+html body .wrap #user-results-section .api-token-quota-help{border-color:var(--ui-border-strong)!important;color:var(--ui-text-3)!important}
+html body .wrap #user-results-section .api-token-quota-track{background:#e9ecf0!important;background-image:none!important}
+html body .wrap #user-results-section .api-token-quota-fill{background:var(--ui-grad-progress)!important;box-shadow:none!important}
+html body .wrap #user-results-section :is(.api-model-key,.api-field input,.api-field select){border:1px solid var(--ui-border-strong)!important;border-radius:var(--ui-radius)!important;background:var(--ui-surface)!important;box-shadow:none!important;color:var(--ui-text)!important}
+html body .wrap #user-results-section .api-model-key{height:40px!important}
+
+/* ---------- 网址管理 ---------- */
+html body .wrap #user-export-section .project-source-tab{border:1px solid var(--ui-border)!important;border-radius:var(--ui-radius)!important;background:var(--ui-surface)!important;background-image:none!important;color:var(--ui-text-2)!important;font-size:14px!important;font-weight:500!important;box-shadow:none!important}
+html body .wrap #user-export-section .project-source-tab:hover{border-color:var(--ui-border-strong)!important;background:var(--ui-subtle)!important}
+html body .wrap #user-export-section .project-source-tab.is-active{border-color:var(--ui-accent)!important;background:var(--ui-accent-soft)!important;color:var(--ui-accent-ink)!important;font-weight:600!important;box-shadow:inset 0 0 0 1px var(--ui-accent)!important}
+html body .wrap #user-export-section .project-source-url-link{color:var(--ui-text)!important;font-size:13.5px!important;font-weight:500!important}
+html body .wrap #user-export-section .project-source-desc-cell{color:var(--ui-text-3)!important;font-size:13px!important;font-weight:400!important}
+html body .wrap #user-export-section .project-source-insert-line{background:var(--ui-accent)!important;background-image:none!important}
+html body .wrap #user-export-section .project-source-insert-btn{background:var(--ui-accent)!important;background-image:none!important;color:var(--ui-on-accent)!important;box-shadow:none!important}
+html body .wrap #user-export-section .project-source-form-title{color:var(--ui-text)!important;font-size:15px!important;font-weight:600!important}
+
+/* ---------- 账号管理 ---------- */
+html body .wrap #user-system-settings-section .system-token-date-label{color:var(--ui-text-3)!important;font-size:12.5px!important;font-weight:500!important}
+html body .wrap #user-system-settings-section :is(.system-token-range-trigger,.system-token-date-input,.system-token-editable-input){height:38px!important;border:1px solid var(--ui-border-strong)!important;border-radius:var(--ui-radius)!important;background:var(--ui-surface)!important;color:var(--ui-text)!important;font-size:14px!important;font-weight:500!important;box-shadow:none!important}
+html body .wrap #user-system-settings-section .system-token-stat-icon{border-radius:10px!important;background:var(--ui-accent-soft)!important;background-image:none!important;color:var(--ui-accent-ink)!important;box-shadow:none!important}
+html body .wrap #user-system-settings-section .system-token-stat-icon svg{stroke:currentColor!important}
+html body .wrap #user-system-settings-section .system-token-stat-label{color:var(--ui-text-3)!important;font-size:12.5px!important;font-weight:500!important;white-space:nowrap!important}
+html body .wrap #user-system-settings-section .system-token-stat-unit{color:var(--ui-text-3)!important;font-size:13px!important;font-weight:500!important}
+html body .wrap #user-system-settings-section .system-avatar-small{background:var(--ui-accent-soft)!important;color:var(--ui-accent-ink)!important;font-weight:600!important}
+html body .wrap #user-system-settings-section :is(.system-role-pill,.system-status-pill,.system-provider-mark){font-weight:500!important}
+html body .wrap #user-system-settings-section .system-password-action{min-height:30px!important;padding:0 10px!important;border:1px solid var(--ui-border-strong)!important;border-radius:var(--ui-radius)!important;background:var(--ui-surface)!important;background-image:none!important;color:var(--ui-text-2)!important;font-size:13px!important;font-weight:500!important;box-shadow:none!important}
+
+/* ---------- 帮助：目录改成浅色，和页面一体 ---------- */
+html body .sidebar-help-drawer{padding:20px 12px!important;border-left:0!important;border-right:1px solid var(--ui-border)!important;background:var(--ui-surface)!important;background-image:none!important;box-shadow:none!important}
+html body .sidebar-help-drawer .help-nav{gap:2px!important}
+html body .sidebar-help-drawer .help-nav-item{min-height:38px!important;padding:8px 10px!important;border:0!important;border-radius:var(--ui-radius)!important;background:transparent!important;background-image:none!important;color:var(--ui-text-2)!important;font-size:14px!important;font-weight:500!important;box-shadow:none!important}
+html body .sidebar-help-drawer .help-nav-item:is(:is(.gx-intent,:hover:where(html:not(.gx-intent-ready) *)),:focus-visible){background:var(--ui-hover)!important;color:var(--ui-text)!important;box-shadow:none!important}
+html body .sidebar-help-drawer :is(.help-nav-item.is-active,.help-nav-child.is-active){background:var(--ui-accent-soft)!important;color:var(--ui-accent-ink)!important;font-weight:600!important;box-shadow:none!important}
+html body .sidebar-help-drawer .help-nav-child{min-height:34px!important;background:transparent!important;color:var(--ui-text-3)!important;font-size:13px!important}
+html body .sidebar-help-drawer .help-nav-child[data-step-index]::before{width:20px!important;height:20px!important;background:var(--ui-hover)!important;color:var(--ui-text-3)!important;font-size:11px!important;font-weight:600!important;box-shadow:none!important}
+html body .sidebar-help-drawer .help-nav-child.is-active[data-step-index]::before{background:var(--ui-accent)!important;color:var(--ui-on-accent)!important}
+html body .sidebar-help-drawer :is(.help-nav-item svg,.help-nav-caret){color:var(--ui-text-4)!important;stroke:currentColor!important}
+html body .sidebar-help-drawer .help-nav-item.is-active svg{color:var(--ui-accent-ink)!important}
+html body .wrap #user-help-section .help-action-card-icon{width:44px!important;height:44px!important;border-radius:10px!important;background:var(--ui-subtle)!important;background-image:none!important;border:1px solid var(--ui-border)!important;box-shadow:none!important}
+html body .wrap #user-help-section .help-action-card-icon.red{background:var(--ui-danger-soft)!important;border-color:var(--ui-danger-line)!important}
+html body .wrap #user-help-section .help-action-card p{color:var(--ui-text-3)!important;font-size:13px!important;font-weight:400!important}
+
+/* ---------- 间距：标题到内容统一约 24px ---------- */
+html body .wrap #user-home-section .task-dashboard{gap:20px!important}
+html body .wrap #user-home-section .task-topbar{margin-bottom:0!important}
+html body .wrap #user-home-section .task-stat-grid{margin-bottom:0!important}
+html body .wrap #user-home-section .task-toolbar{padding-top:0!important;margin-top:0!important}
+html body .wrap #user-results-section .api-hero-row{margin-bottom:24px!important}
+html body .wrap #user-results-section .api-hero-row h1{margin:0!important}
+
+/* ---------- 细节 ---------- */
+html body .wrap .user-module:not(#user-anomaly-section) ::placeholder{color:var(--ui-text-4)!important;font-weight:400!important}
+html body .wrap #user-export-section .project-source-desc-cell *{color:inherit!important;font-weight:inherit!important}
+html body .sidebar-help-drawer .help-nav-child{height:auto!important;line-height:1.4!important}
+html body .wrap #user-help-section .help-task-board{background:var(--ui-surface)!important;background-image:none!important;border-color:var(--ui-border)!important}
+html body .wrap #user-help-section :is(.help-task-table-head,.help-task-footer){background:var(--ui-subtle)!important;background-image:none!important;border-color:var(--ui-border)!important}
+
+/* ---------- 手机和窄屏（≤900px：侧栏变成顶栏） ---------- */
+@media (max-width:900px){
+  html body .sidebar-menu-toggle{border:1px solid var(--ui-side-line)!important;border-radius:var(--ui-radius)!important;background:var(--ui-side-chip)!important;background-image:none!important;color:var(--ui-side-strong)!important;font-weight:500!important;box-shadow:none!important}
+  html body .sidebar-menu-toggle > span[aria-hidden]{font-size:0!important;width:14px;height:14px;background:currentColor;-webkit-mask:var(--ui-ico-chevron) center/14px 14px no-repeat;mask:var(--ui-ico-chevron) center/14px 14px no-repeat}
+  html body .sidebar-menu-toggle[aria-expanded="true"] > span[aria-hidden]{transform:rotate(180deg)}
+  html body .wrap #user-home-section .task-stat-card{padding:14px!important;gap:10px!important}
+  html body .wrap #user-home-section .task-icon{width:32px!important;height:32px!important;min-width:32px!important;flex-basis:32px!important}
+  html body .wrap #user-home-section .task-icon svg{width:18px!important;height:18px!important}
+  html body .wrap #user-home-section .task-stat-value{font-size:22px!important}
+  html body .wrap #user-home-section .task-search{flex:1 1 100%!important;width:100%!important;max-width:none!important}
+}
+
+/* ---------- 弹窗（2026-12-11 动效补充）：遮罩淡入、卡片轻弹；白底上的说明文字改成深灰（原来几乎看不见） ---------- */
+html body .modal-overlay:not(.hidden){animation:uiFadeIn .16s ease-out backwards}
+html body .modal-overlay:not(.hidden) > *{animation:uiPopIn .22s cubic-bezier(.2,.8,.2,1) backwards}
+html body .modal-overlay .modal-card > p{color:var(--ui-text-2)!important}
+@keyframes uiFadeIn{from{opacity:0}to{opacity:1}}
+@keyframes uiPopIn{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){html body .modal-overlay,html body .modal-overlay > *{animation:none!important}}
+
+/* ==========================================================================
+   2026-12-12 灰蓝主题补充：旧样式的颜色变量、动效层、各处残留的旧颜色
+   ========================================================================== */
+/* 旧样式（workspace.css）里的颜色变量原来是黑金深色主题的值，换成浅色灰蓝对应的值 */
+:root{
+  --bg:var(--ui-canvas);--surface:var(--ui-surface);--surface-soft:var(--ui-subtle);--surface-muted:var(--ui-subtle);
+  --line:var(--ui-border);--line-strong:var(--ui-border-strong);
+  --text:var(--ui-text);--text-soft:var(--ui-text-2);--muted:var(--ui-text-3);
+  --brand:var(--ui-accent);--brand-dark:var(--ui-accent-ink);--soft:var(--ui-accent-soft);
+  --warn:var(--ui-warn);--warn-soft:var(--ui-warn-soft);--danger:var(--ui-danger);--danger-soft:var(--ui-danger-soft);
+  --success:var(--ui-success);--success-soft:var(--ui-success-soft);--neutral-chip:var(--ui-hover);--shadow:var(--ui-shadow);
+}
+
+/* 动效层（motion.js）：右上角飘散的小点画在内容下面；点按钮弹出的小点在最上层 */
+html body{isolation:isolate}
+html body > canvas.ui-drift{position:absolute;top:0;right:0;z-index:-1;display:block;pointer-events:none}
+.ui-burst{position:fixed;width:0;height:0;pointer-events:none;z-index:10050}
+.ui-burst i{position:absolute;left:0;top:0;border-radius:50%}
+
+/* 侧栏图标跟随文字颜色（旧样式给图标单独上过颜色） */
+html body .app-sidebar :is(.user-nav .mini-btn,.user-nav-parent,.sidebar-help,.sidebar-logout)::before{color:inherit!important}
+
+/* 勾选框、单选、进度条统一用点缀蓝 */
+html body :is(input[type=checkbox],input[type=radio],input[type=range],progress){accent-color:var(--ui-accent-2)!important}
+
+/* 弹窗：白底深字；主按钮石板灰，次按钮白底 */
+html body .modal-overlay{background:rgba(31,35,41,.32)!important;backdrop-filter:blur(3px)}
+html body .modal-overlay :is(.modal-card,.delete-task-modal,.delete-source-modal,.delete-user-modal,.reset-source-modal){background:var(--ui-surface)!important;background-image:none!important;border:1px solid var(--ui-border)!important;border-radius:var(--ui-radius-lg)!important;box-shadow:var(--ui-shadow-lg)!important;color:var(--ui-text-2)!important}
+html body .modal-overlay :is(h3,.config-alert-title,.delete-task-title,.delete-source-title,.delete-user-title,.reset-source-title){color:var(--ui-text)!important;font-weight:600!important}
+html body .modal-overlay .modal-card label{color:var(--ui-text-2)!important}
+html body .modal-overlay :is(.modal-actions .btn,.config-alert-actions .btn,#brand-suggest-force){min-height:36px!important;padding:0 16px!important;border:1px solid transparent!important;border-radius:var(--ui-radius)!important;background:var(--ui-grad)!important;color:var(--ui-on-accent)!important;font-size:14px!important;font-weight:600!important;box-shadow:var(--ui-btn-shadow)!important;text-shadow:none!important}
+html body .modal-overlay :is(.modal-actions .btn,.config-alert-actions .btn,#brand-suggest-force):hover{background:var(--ui-grad-hover)!important;box-shadow:var(--ui-btn-shadow-hover)!important}
+html body .modal-overlay .modal-actions .mini-btn:not(#brand-suggest-force){min-height:36px!important;padding:0 14px!important;border:1px solid var(--ui-border-strong)!important;border-radius:var(--ui-radius)!important;background:var(--ui-surface)!important;background-image:none!important;color:var(--ui-text-2)!important;font-weight:500!important;box-shadow:var(--ui-shadow-sm)!important}
+html body .modal-overlay .modal-actions .mini-btn:not(#brand-suggest-force):hover{background:var(--ui-subtle)!important;color:var(--ui-text)!important}
+html body .modal-overlay :is(.config-alert-head,.brand-suggest-hero){background:var(--ui-grad-soft)!important;border-color:var(--ui-border)!important}
+html body .modal-overlay :is(.config-alert-icon,.brand-suggest-icon){background:var(--ui-accent-2-soft)!important;background-image:none!important;border:1px solid rgb(var(--ui-accent-2-rgb) / .3)!important;color:var(--ui-accent-2)!important;box-shadow:none!important}
+
+/* 删除确认用红色；重置网址用石板灰 */
+html body .modal-overlay :is(.delete-task-icon,.delete-source-icon,.delete-user-icon){background:var(--ui-danger-soft)!important;background-image:none!important;border-color:var(--ui-danger-line)!important;color:var(--ui-danger)!important;box-shadow:none!important}
+html body .modal-overlay :is(.reset-source-icon,.delete-source-logo){background:var(--ui-accent-soft)!important;background-image:none!important;border-color:var(--ui-accent-line)!important;color:var(--ui-accent)!important;box-shadow:none!important}
+html body .modal-overlay :is(.delete-task-target,.delete-source-target,.delete-user-target,.reset-source-target){background:var(--ui-subtle)!important;background-image:none!important;border:1px solid var(--ui-border)!important;box-shadow:none!important}
+html body .modal-overlay :is(.delete-task-confirm,.delete-source-confirm,.delete-user-confirm){border:1px solid var(--ui-danger)!important;background:var(--ui-danger)!important;background-image:none!important;color:#fff!important;box-shadow:var(--ui-btn-shadow)!important}
+html body .modal-overlay :is(.delete-task-confirm,.delete-source-confirm,.delete-user-confirm):hover{border-color:#9b1d14!important;background:#9b1d14!important}
+html body .modal-overlay .reset-source-confirm{border:1px solid transparent!important;background:var(--ui-grad)!important;color:var(--ui-on-accent)!important;box-shadow:var(--ui-btn-shadow)!important}
+html body .modal-overlay .reset-source-confirm:hover{background:var(--ui-grad-hover)!important}
+html body .modal-overlay :is(.delete-task-cancel,.delete-source-cancel,.delete-user-cancel,.reset-source-cancel){color:var(--ui-text-2)!important}
+html body .modal-overlay :is(.delete-task-close,.delete-source-close,.delete-user-close,.reset-source-close){background:transparent!important;color:var(--ui-text-3)!important}
+
+/* 新建任务：任务名称的下划线，聚焦时变蓝 */
+html body .wrap .range-task-name-input{border-bottom-color:var(--ui-border-strong)!important}
+html body .wrap .range-task-name-input:focus{border-bottom-color:var(--ui-accent-2)!important;box-shadow:0 1px 0 var(--ui-accent-2)!important}
+/* 品牌与指标页：一块没接数据的旧示意图（右下角浮着一个“展开”）不再显示；真正的映射表在“新闻映射情况配置”里 */
+html body .wrap details.mapping-preview{display:none!important}
+html body .wrap .mapping-template-copy{color:var(--ui-text-3)!important}
+html body .wrap .mapping-template-drop-choose{color:var(--ui-accent-2)!important}
+html body .wrap :is(.mapping-insert-btn,.project-source-insert-btn)::after{color:#fff!important}
+html body .wrap .brand-preset-trigger-icon{color:var(--ui-accent)!important}
+html body .wrap .range-ai-option.is-selected{background:var(--ui-accent-soft)!important;color:var(--ui-accent-ink)!important}
+
+/* 任务详情：进度条用点缀蓝；摘要框和图标换成灰蓝 */
+html body .wrap :is(#running-progress-fill,.running-bar > span){background:var(--ui-grad-progress)!important;box-shadow:none!important}
+html body .wrap .running-ai-summary{border-color:var(--ui-border)!important;background:var(--ui-grad-soft)!important}
+html body .wrap .running-ai-summary-icon{background:var(--ui-surface)!important;border-color:var(--ui-border)!important;color:var(--ui-accent)!important}
+html body .wrap :is(i.is-token,i.is-token::after){background:var(--ui-accent-2)!important}
+html body .wrap .running-progress-item.is-done::before{background-image:none!important}
+
+/* 其他零碎 */
+html body .wrap #user-results-section .api-token-quota-title{color:var(--ui-text-2)!important}
+html body .wrap #user-home-section .file-share-title > span:first-child{border-color:var(--ui-accent-line)!important}
+html body .wrap #user-help-section .help-action-section-title svg{color:var(--ui-accent)!important;stroke:var(--ui-accent)!important}
+html body #user-anomaly-section details:not(.nps-history) > summary{color:var(--ui-text-2)!important}
+
+/* 左上角点阵标记（motion.js 换成内嵌图，两颗蓝点能动）：打开时从空角飞出，鼠标移到品牌区再飘远一点 */
+html body .app-sidebar .sidebar-logo-tile.has-mark{background:none!important}
+html body .app-sidebar .sidebar-logo-tile .ui-logo-mark{display:block;width:32px;height:32px;overflow:visible}
+html body .app-sidebar .ui-logo-mark .lm-fly{transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+html body .app-sidebar .ui-logo-mark .lm-fly-1{animation:lmFly1 .7s cubic-bezier(.16,.8,.3,1) .25s backwards}
+html body .app-sidebar .ui-logo-mark .lm-fly-2{animation:lmFly2 .9s cubic-bezier(.16,.8,.3,1) .3s backwards}
+html body .app-sidebar .sidebar-brand:hover .lm-fly-1{transform:translate(1.4px,-1.4px)}
+html body .app-sidebar .sidebar-brand:hover .lm-fly-2{transform:translate(2.6px,-2.6px)}
+@keyframes lmFly1{from{transform:translate(-5px,3.6px);opacity:0}to{transform:none;opacity:1}}
+@keyframes lmFly2{from{transform:translate(-9.6px,8.4px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){html body .app-sidebar .ui-logo-mark .lm-fly{animation:none!important;transition:none!important}}
+
+/* 新建任务：国家/地区下拉框——提示文字靠左，右边换成和“AI 模型”一样的箭头，展开时箭头翻转 */
+html body .wrap #user-create-range-section .range-country-select{justify-content:flex-start!important;padding:6px 12px 6px 14px!important}
+html body .wrap #user-create-range-section .range-country-select > .range-country-chip-list:empty{display:none!important}
+html body .wrap #user-create-range-section .range-country-select > .range-country-placeholder{margin-right:auto!important;color:var(--ui-text-4)!important;font-size:14px!important}
+html body .wrap #user-create-range-section .range-country-select > span:last-child{flex:0 0 16px;width:16px;height:16px;margin-left:auto;font-size:0!important;color:var(--ui-text-3);background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/16px 16px no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/16px 16px no-repeat;transition:transform .2s ease}
+html body .wrap #user-create-range-section .range-country-select[aria-expanded="true"] > span:last-child{transform:rotate(180deg)}
+html body .wrap #user-create-range-section .range-country-select:hover{border-color:var(--ui-text-4)!important}
+
+/* 键盘聚焦框统一用点缀蓝（只在用键盘切换时出现） */
+html body :is(button,a,summary,[role=button]):focus-visible{outline:2px solid rgb(var(--ui-accent-2-rgb) / .6)!important;outline-offset:2px!important}
+
+/* 任务详情：完成时的勾换成线条图标（原来是字体里的“✓”，看着像手写的根号） */
+html body .wrap #user-create-running-section.is-complete .running-rocket::before{content:""!important;font-size:0!important;color:transparent!important;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2316a34a' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/24px 24px no-repeat,rgba(34,197,94,.12)!important}
+
+/* ==========================================================================
+   2026-12-12 动效：切页淡入、数字卡片依次浮起、下拉框展开、主按钮按下、进度条平滑。
+   系统开了“减少动画”时全部不动。NPS 页有自己的一套动效，不参与这里的切页动画。
+   ========================================================================== */
+html body .wrap .user-module.is-active:not(#user-anomaly-section){animation:uiModuleIn .36s cubic-bezier(.2,.7,.2,1) backwards}
+@keyframes uiModuleIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes uiRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* 任务管理的四个数字卡片、帮助页的说明卡片：依次浮起；鼠标移上去轻轻抬起 */
+html body .wrap :is(#user-home-section.is-active .task-stat-card,#user-help-section.is-active .help-action-card){animation:uiRise .5s cubic-bezier(.2,.7,.2,1) backwards}
+html body .wrap :is(#user-home-section.is-active .task-stat-card,#user-help-section.is-active .help-action-card):nth-child(2){animation-delay:.05s}
+html body .wrap :is(#user-home-section.is-active .task-stat-card,#user-help-section.is-active .help-action-card):nth-child(3){animation-delay:.1s}
+html body .wrap :is(#user-home-section.is-active .task-stat-card,#user-help-section.is-active .help-action-card):nth-child(4){animation-delay:.15s}
+html body .wrap .user-module :is(.task-stat-card,.help-action-card){transition:transform .25s cubic-bezier(.2,.7,.2,1),box-shadow .25s ease,border-color .25s ease}
+html body .wrap .user-module :is(.task-stat-card,.help-action-card):hover{transform:translateY(-2px);border-color:var(--ui-border-strong)!important;box-shadow:0 8px 24px rgba(16,24,40,.07)!important}
+
+/* 数字从 0 滚到实际值（motion.js）：真实数字一直在页面里，滚动时只是先盖一层 */
+html body .wrap #user-home-section .task-stat-value.ui-counting{position:relative;color:transparent!important}
+html body .wrap #user-home-section .task-stat-value.ui-counting::after{content:attr(data-ui-count);position:absolute;left:0;top:0;color:var(--ui-text);white-space:nowrap}
+
+/* 主按钮按下时往下沉 1px */
+html body .wrap .user-module :is(.btn.task-new-btn,.btn.create-next-btn,.project-source-primary,.system-token-date-action.is-primary,.system-add-btn,.brand-add-primary,.help-video-btn.is-primary):not(:disabled):active,
+html body #user-anomaly-section .nps-btn:not(:disabled):active{transform:translateY(1px)!important}
+
+/* 下拉框：展开时从上往下轻轻出现（频率下拉框原来就有自己的展开动画） */
+html body .wrap :is(.range-country-dropdown,.range-ai-dropdown,.brand-preset-dropdown):not([hidden]){animation:uiDropIn .18s cubic-bezier(.2,.7,.2,1) backwards;transform-origin:top center}
+@keyframes uiDropIn{from{opacity:0;transform:translateY(-4px) scaleY(.98)}to{opacity:1;transform:none}}
+
+/* 侧栏：选中项的底色、左边细线跟着淡入 */
+html body .app-sidebar :is(.user-nav .mini-btn,.user-nav-parent,.sidebar-help){transition:background-color .2s ease,color .2s ease,box-shadow .25s ease}
+
+/* 任务页签：下划线从中间展开 */
+html body .wrap #user-home-section .task-tab.is-active::after{animation:uiGrowX .3s cubic-bezier(.2,.7,.2,1) backwards}
+@keyframes uiGrowX{from{opacity:0;transform:scaleX(.3)}to{opacity:1;transform:none}}
+
+/* 进度条：数值变化时平滑过去；任务正在抓取时，进度条上有一道很淡的光慢慢扫过 */
+html body .wrap :is(.task-bar > span,#running-progress-fill,.api-token-quota-fill){transition:width .6s cubic-bezier(.2,.7,.2,1)}
+html body .wrap #user-create-running-section:not(.is-complete) #running-progress-fill{position:relative;overflow:hidden}
+html body .wrap #user-create-running-section:not(.is-complete) #running-progress-fill::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.5),transparent);transform:translateX(-100%);animation:uiSweep 2s ease-in-out infinite}
+@keyframes uiSweep{to{transform:translateX(100%)}}
+
+@media (prefers-reduced-motion:reduce){
+  html body .wrap .user-module.is-active,
+  html body .wrap :is(.task-stat-card,.help-action-card,.task-tab::after,.range-country-dropdown,.range-ai-dropdown,.brand-preset-dropdown),
+  html body .wrap #user-create-running-section #running-progress-fill::after{animation:none!important}
+  html body .wrap .user-module :is(.task-stat-card,.help-action-card):hover{transform:none}
+  html body .wrap :is(.task-bar > span,#running-progress-fill,.api-token-quota-fill){transition:none}
+}
+html body .wrap .running-progress-state.done .running-progress-check{color:#15803d!important}
+/* 2026-12-12：长任务名换行显示全（flex 里省略号不生效，名字被硬截断），分组行不再重复显示右侧已有的个数和状态；密码列按钮放不下时换行 */
+html body .wrap .task-table .task-name-line{white-space:normal;flex-wrap:wrap;row-gap:4px;overflow:visible;overflow-wrap:anywhere}
+html body .wrap .task-table .task-name-line>:is(.task-badge,.task-count-badge){flex:none;white-space:nowrap}
+html body .wrap .task-table .task-info.is-group .task-name-line>:is(.task-badge,.task-count-badge){display:none}
+html body .wrap #user-system-settings-section .system-password-cell{white-space:normal}
+html body .wrap #user-system-settings-section .system-password-cell>.system-password-action{white-space:nowrap;margin:2px 0}
+
+/* ==========================================================================
+   2026-12-15 改 20 处难看的地方（截图核对过）。备份在 backups_ui_ugly20_20261215/。
+   ========================================================================== */
+/* 01 统计卡：「待处理」多一行「草稿 · 失败」，居中对齐会把它的数字顶高一截；改成顶端对齐，四个数字一样高 */
+html body .wrap #user-home-section .task-stat-card{align-items:flex-start!important}
+
+/* 03 / 09 任务表、成果档案库、网址表：去掉表格里套的滚动框（最后一行总被拦腰截断），跟着页面一起滚 */
+html body .wrap #user-home-section :is(.task-table-scroll,.file-share-table-wrap){max-height:none!important;overflow-y:visible!important}
+html body .wrap #user-export-section .project-source-table-wrap{max-height:none!important;overflow:visible!important}
+
+/* 04 成果档案库：时间范围分两行（类别 / 日期，日期不折断）；品牌整名显示，放不下就换行，不再「Tik… A…」 */
+html body .wrap #user-home-section .file-share-table th:nth-child(1){width:224px!important}
+html body .wrap #user-home-section .file-share-table th:nth-child(2){width:96px!important}
+html body .wrap #user-home-section .file-share-table th:nth-child(3){width:180px!important}
+html body .wrap #user-home-section .file-share-table th:nth-child(4){width:140px!important}
+html body .wrap #user-home-section .file-share-table th:nth-child(5){width:210px!important}
+html body .wrap #user-home-section .file-share-table th:nth-child(6){width:110px!important}
+html body .wrap #user-home-section .file-share-range-kind{display:block;color:var(--ui-text-3);font-size:12px;line-height:1.4}
+html body .wrap #user-home-section .file-share-range-dates{display:block;white-space:nowrap;color:var(--ui-text-2);font-size:12.5px;font-variant-numeric:tabular-nums;line-height:1.45}
+html body .wrap #user-home-section .file-share-brands{max-width:none!important}
+html body .wrap #user-home-section .file-share-brand-list{flex-wrap:wrap!important;gap:4px!important}
+html body .wrap #user-home-section .file-share-brand-chip{flex:0 0 auto!important;max-width:100%!important;padding:1px 7px;border-radius:5px;background:var(--ui-hover);color:var(--ui-text-2)!important;font-size:12px;font-weight:500!important;line-height:1.5}
+html body .wrap #user-home-section .file-share-brand-more{height:21px!important;min-width:0!important;padding:0 6px!important;border-radius:5px!important;background:transparent!important;color:var(--ui-text-3)!important;font-size:12px!important}
+
+/* 05 新建任务步骤条：两条连接线撑满步骤之间（原来是两小段悬在半空） */
+html body .wrap #user-create-range-section .create-steps{display:flex!important;align-items:center!important;gap:0!important;padding:14px 28px!important}
+html body .wrap #user-create-range-section .create-steps::before,
+html body .wrap #user-create-range-section .create-steps::after{content:""!important;position:static!important;flex:1 1 40px;height:1px!important;margin:0 18px;background:var(--ui-border-strong)!important;transform:none!important}
+html body .wrap #user-create-range-section .create-step{flex:0 0 auto!important;width:auto!important;padding:0!important;background:transparent!important;justify-self:auto!important}
+html body .wrap #user-create-range-section .create-step:nth-child(1){order:1}
+html body .wrap #user-create-range-section .create-steps::before{order:2}
+html body .wrap #user-create-range-section .create-step:nth-child(2){order:3}
+html body .wrap #user-create-range-section .create-steps::after{order:4}
+html body .wrap #user-create-range-section .create-step:nth-child(3){order:5}
+
+/* 06 任务名称：放进和下面一样的卡片，普通输入框，不再是大标题加一条下划线 */
+html body .wrap #user-create-range-section .range-task-name-outside{margin:0!important;padding:16px 20px 18px!important;gap:8px!important;border:1px solid var(--ui-border);border-radius:var(--ui-radius-lg);background:var(--ui-surface);box-shadow:var(--ui-shadow-sm)}
+html body .wrap #user-create-range-section .range-task-name-field label{color:var(--ui-text)!important;font-size:15px!important;font-weight:600!important;line-height:1.4!important}
+html body .wrap #user-create-range-section .range-task-name-input{height:40px!important;padding:0 12px!important;border:1px solid var(--ui-border-strong)!important;border-radius:var(--ui-radius)!important;background:var(--ui-surface)!important;font-size:14px!important;box-shadow:none!important}
+html body .wrap #user-create-range-section .range-task-name-input:focus{border-color:var(--ui-accent-2)!important;box-shadow:var(--ui-ring)!important}
+html body .wrap #user-create-range-section .range-task-name-input::placeholder{font-size:14px!important}
+
+/* 07 确认页提示：平时只留一句「API 测试通过后才能创建任务」；测试失败时才展开排错说明。图标换成 ⓘ */
+html body .wrap #create-ai-test-warning{grid-template-columns:18px minmax(0,1fr)!important;align-items:start!important;gap:10px!important;padding:10px 14px!important;font-size:13px!important;line-height:1.55!important}
+html body .wrap #create-ai-test-warning > div > strong{display:none!important}
+html body .wrap #create-ai-test-warning:not(.is-api-error) :is([data-i18n="aiTestWarningIntro"],ul){display:none!important}
+html body .wrap #create-ai-test-warning .confirm-info-icon{display:grid;place-items:center;width:18px;height:20px}
+html body .wrap #create-ai-test-warning .confirm-info-icon svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+
+/* 08 使用趋势：数据回来之前写「加载中…」，这段时间全是 0 时写「暂无数据」（workspace.js 加 .is-trend-ready / .is-trend-empty） */
+html body .wrap #user-system-settings-section .system-token-chart-card{position:relative}
+html body .wrap #user-system-settings-section .system-token-chart-card:has([data-system-trend-chart="recent"]):not(.is-trend-ready)::after{content:"加载中…";position:absolute;left:0;right:0;top:52%;text-align:center;color:var(--ui-text-4);font-size:13px;pointer-events:none}
+html[lang^="en"] body .wrap #user-system-settings-section .system-token-chart-card:has([data-system-trend-chart="recent"]):not(.is-trend-ready)::after{content:"Loading…"}
+html body .wrap #user-system-settings-section .system-trend-empty{position:absolute;left:0;right:0;top:52%;text-align:center;color:var(--ui-text-3);font-size:13px;pointer-events:none}
+html body .wrap #user-system-settings-section .system-trend-empty[hidden]{display:none}
+html body .wrap #user-system-settings-section .system-token-chart-card.is-trend-empty .system-token-trend{opacity:.35}
+
+/* 13 账号管理的环形图：只有一类时圈中间写「100%」和类别名 */
+html body .wrap #user-system-settings-section .ui-donut-pct{fill:var(--ui-text);font-size:17px;font-weight:600;font-family:var(--ui-font)}
+html body .wrap #user-system-settings-section .ui-donut-cat{fill:var(--ui-text-3);font-size:10px;font-family:var(--ui-font)}
+
+/* 10 帮助页：目录不再是第二条白色侧栏，直接放在页面底色上；步骤项去掉重复的小图标，「配置映射指标（可选）」不折行；示意图里的字不小于 12px */
+html body:has(#user-help-section.is-active) .sidebar-help-drawer{background:transparent!important;border-right:0!important;box-shadow:none!important}
+html body .sidebar-help-drawer .help-nav-child[data-step-index]{grid-template-columns:20px minmax(0,1fr)!important;white-space:nowrap}
+html body .sidebar-help-drawer .help-nav-child[data-step-index] > svg{display:none!important}
+html body .wrap #user-help-section :is(.help-task-table-head,.help-task-row,.help-task-footer,.help-task-progress small,.help-preview-stat,.help-preview-tabs,.help-preview-row,.help-table-fake,.help-mapping-table,.help-stepper,.help-chip,.help-form-label,.help-select-fake,.help-input-fake,.help-field-fake label,.help-time-buttons span,.help-textarea-fake,.help-empty-box,.help-map-toggle,.help-template-drop-sub,.help-api-status-card p,.help-custom-model-pill,.help-preset-option-desc,.help-shot-brand,.help-add-fake,.help-primary-fake){font-size:12px!important}
+html body .wrap #user-help-section :is(.help-task-badge,.help-pill,.help-preset-badge,.help-shot-nav span,.help-stepper b,.help-platform-icons span){font-size:11px!important}
+
+/* ==========================================================================
+   2026-12-15 第二轮：再改 20 处难看的地方（截图核对过）。备份在 backups_ui_ugly20b_20261215
+   ========================================================================== */
+/* 01 国旗加一圈细灰边：白底的日本国旗放在白色行里也看得出是一面旗 */
+html body .wrap .task-table .task-flag{box-shadow:0 0 0 1px rgba(31,41,55,.22)!important}
+
+/* 02 「已完成」只在任务名旁写一次：监测范围里不再重复状态；进度列只在有额外信息（预计剩余、部分完成等）时写字。分组行的状态徽标本来就隐藏，进度列照常写 */
+html body .wrap .task-table .task-range [data-task-range-note]{display:none!important}
+html body .wrap .task-table tr:not([data-task-group-row]) .task-progress-note:is([data-task-progress-note="已完成"],[data-task-progress-note="已停止"],[data-task-progress-note="抓取失败"],[data-task-progress-note="失败"],[data-task-progress-note="抓取中"],[data-task-progress-note="正在抓取"]){display:none!important}
+
+/* 04 监测范围：国家一行，模型一行灰色小字（workspace.js 的 syncTaskModelLine 生成），不再括号套括号 */
+html body .wrap .task-table .task-range .task-model-line{display:block;margin-top:-4px;color:var(--ui-text-3);font-size:12px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body .wrap .task-table .task-range .task-model-line[hidden]{display:none}
+/* 帮助页的示意表跟真实任务列表一致：国家一行、模型一行灰色小字、时间范围一行；进度下面不再重复写「已完成」 */
+html body .wrap #user-help-section .help-task-row > div > :is([data-i18n="helpPreviewTaskScope"],.help-task-model-line,[data-i18n="helpPreviewRecentDays"]){display:block}
+html body .wrap #user-help-section .help-task-model-line{color:var(--ui-text-3);font-size:.92em;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body .wrap #user-help-section .help-task-progress small{display:none}
+html body .wrap #user-help-section .help-task-desc{text-wrap:pretty}
+
+/* 05 任务名只在词与词之间换行，「2026-11-18」这样的日期不再从中间断开（workspace.js 的 keepDatesTogetherIn 把日期包成不换行的一段；任务列表、成果档案库、删除弹窗都用） */
+html body .wrap .task-table .task-name-line{overflow-wrap:break-word}
+html body .date-nowrap{white-space:nowrap}
+
+/* 06 弹窗：遮罩连左侧栏一起盖住（.wrap 自带层级比侧栏低）；「取消」做成和「确认删除」一样高的白底按钮 */
+html body .wrap:has(.modal-overlay:not(.hidden):not([hidden])){z-index:30!important}
+html body .modal-overlay :is(.delete-task-cancel,.delete-source-cancel,.delete-user-cancel,.reset-source-cancel){justify-content:center!important;min-height:42px!important;padding:0 16px!important;border:1px solid var(--ui-border-strong)!important;border-radius:var(--ui-radius)!important;background:var(--ui-surface)!important;color:var(--ui-text-2)!important;font-size:14px!important;font-weight:500!important;line-height:1.2!important}
+html body .modal-overlay :is(.delete-task-cancel,.delete-source-cancel,.delete-user-cancel,.reset-source-cancel):hover{background:var(--ui-subtle)!important;color:var(--ui-text)!important}
+
+/* 07 删除按钮平时和旁边的按钮一样是灰色，鼠标移上去才变红 */
+html body .wrap .user-module :is(.task-delete-btn,.file-share-action.danger,.project-source-icon.danger,.system-icon-btn.danger,.mapping-delete-btn):not(:hover):not(:focus-visible){color:var(--ui-text-3)!important}
+
+/* 08 「下一步」单独一行放在右下角，和上面的「AI 模型选择」分开（箭头在 locales 里换成细的 ›） */
+html body .wrap #user-create-range-section .create-form-actions > .create-footer-actions{flex:1 0 100%;justify-content:flex-end;margin-top:6px;padding-top:16px;border-top:1px solid var(--ui-border)}
+
+/* 10 「新闻映射情况配置」标题和其他卡片标题一样大；没选国家时「展开」旁边写明原因 */
+html body .wrap #user-mapping-section .mapping-title-row h2{font-size:18px!important}
+html body .wrap #user-mapping-section .mapping-toggle-hint{display:none;color:var(--ui-text-3);font-size:13px;font-weight:400}
+html body .wrap #user-mapping-section #user-mapping-toggle:disabled + .mapping-toggle-hint{display:inline}
+
+/* 11 确认页：还没填的项用浅灰字，一眼和填好的分开 */
+html body .wrap .confirm-detail-row .is-placeholder{color:var(--ui-text-4)!important}
+
+/* 12 模型管理：正在用的型号前打 ✓，没选中的是同样的细边按钮；API 地址不再只给 DeepSeek 一家显示 */
+html body .wrap #user-results-section .api-provider-url{display:none!important}
+html body .wrap #user-results-section .api-model-pill{display:inline-flex!important;align-items:center;gap:6px}
+html body .wrap #user-results-section .api-model-pill.is-selected::before{content:"";flex:none;width:14px;height:14px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/contain no-repeat}
+
+/* 13 「高频使用用户」「模型使用量排行」标题顶端对齐（卡片多出的高度不再分给标题行）；右表表头不折行 */
+html body .wrap #user-system-settings-section .system-token-chart-card.is-top{align-content:start}
+html body .wrap #user-system-settings-section .system-token-top-table.is-model-ranking th{white-space:nowrap!important}
+html body .wrap #user-system-settings-section .system-token-top-table.is-model-ranking col:nth-child(2){width:19%}
+html body .wrap #user-system-settings-section .system-token-top-table.is-model-ranking col:nth-child(3){width:24%}
+html body .wrap #user-system-settings-section .system-token-top-table.is-model-ranking col:nth-child(4){width:23%}
+
+/* 14 已完成任务的环形图：图例放到右边一次列全（两列，太多时滚动），不再一页 3 个翻页 */
+html body .wrap #user-system-settings-section .system-token-static-distribution-body.is-horizontal-legend{grid-template-columns:150px minmax(0,1fr)!important;justify-items:stretch!important;align-items:center!important;gap:24px!important}
+html body .wrap #user-system-settings-section .system-token-static-country-legend{display:block!important;width:auto!important;max-height:150px;overflow:auto!important;padding-right:0!important}
+html body .wrap #user-system-settings-section .system-token-static-country-legend .system-token-legend-items,
+html body .wrap #user-system-settings-section .system-token-static-country-legend:not(:has(.system-token-legend-items)){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));justify-content:start!important;align-items:center;gap:8px 16px!important;overflow:visible!important}
+html body .wrap #user-system-settings-section .system-token-static-country-legend .system-token-legend-row{display:flex!important;min-width:0}
+html body .wrap #user-system-settings-section .system-token-static-country-legend .system-token-legend-dot{flex:none}
+html body .wrap #user-system-settings-section .system-token-static-country-legend .system-token-legend-name{display:block!important;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html body .wrap #user-system-settings-section .system-token-legend-pager{display:none!important}
+
+/* 20 帮助页示意表：任务名和「已完成」都不在字中间断开；一行放不下时「已完成」整个换到下一行 */
+html body .wrap #user-help-section .help-task-name > span{flex-wrap:wrap;row-gap:4px}
+html body .wrap #user-help-section .help-task-name span > span{white-space:nowrap}
+html body .wrap #user-help-section .help-task-badge{flex:none;white-space:nowrap}
+
+/* ===== 2026-12-16 第三轮「20 处丑」 ===== */
+
+/* 01 平台列：图标一行放下（超过 5 个只放 4 个再接 +N），不再折行把每行撑成三行高 */
+html body .wrap .task-table .task-brand-icons{flex-wrap:nowrap!important;gap:6px!important}
+html body .wrap .task-table .task-brand-more{flex:none}
+
+/* 03 成果档案库：品牌标签只占一行（2 个 + N），放不下时标签名省略；日本这类白底国旗加一圈细边，不再只剩一个红点 */
+html body .wrap #user-home-section .file-share-brand-list{flex-wrap:nowrap!important;overflow:hidden}
+html body .wrap #user-home-section .file-share-brand-chip{flex:0 1 auto!important;min-width:0;padding:1px 6px}
+html body .wrap #user-home-section .file-share-brand-more{flex:none!important}
+html body .wrap .file-share-country img{box-shadow:0 0 0 1px rgba(31,41,55,.22)!important}
+
+/* 16 表头排序：看着仍是表头文字，可点；没排序的列箭头浅灰，正在排序的列箭头变蓝 */
+html body .wrap .th-sort-btn{display:inline-flex;align-items:center;gap:4px;margin:0;padding:0;border:0;background:none;font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit;white-space:nowrap;cursor:pointer}
+html body .wrap .th-sort-icon{display:inline-block;min-width:.8em;color:var(--ui-text-4);font-weight:500;transition:color .15s ease}
+html body .wrap .th-sort-btn:hover,html body .wrap th.is-sorted .th-sort-btn{color:var(--ui-text)}
+html body .wrap .th-sort-btn:hover .th-sort-icon{color:var(--ui-text-2)}
+html body .wrap th.is-sorted .th-sort-icon{color:var(--ui-accent-2)}
+html body .wrap .th-sort-btn:focus-visible{outline:2px solid var(--ui-accent-2);outline-offset:3px;border-radius:4px}
+
+/* 04 新建任务的 AI 模型下拉：占位的「请选择AI模型」只留在框里，不再作为第一项还高亮着 */
+html body .wrap #create-ai-model-dropdown .range-ai-option[data-model-value=""]{display:none!important}
+
+/* 07 网站描述：括号里的说明整段一起换行，不会只剩「持）」「信息）」掉到下一行 */
+html body .wrap #user-export-section .project-source-desc-cell{text-wrap:pretty}
+html body .wrap #user-export-section .project-source-desc-note{display:inline-block;max-width:100%}
+
+/* 08 没有自己图标的新闻站：和平台图标同尺寸的灰蓝首字母小方块（原来是 NET / YAH / PRT 这种各色三字母块） */
+html body .wrap .project-source-logo.is-monogram{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:18px;height:18px;border-radius:4px;background:#eef2f7!important;color:#475467!important;font-size:10.5px!important;font-weight:600!important;line-height:1;letter-spacing:0;box-shadow:0 0 0 1px rgba(17,24,39,.06)!important;user-select:none}
+
+/* 09 编辑网址：圆角细边输入框 + 蓝色焦点环（不再是方角黑框 + 下划线），后面跟「保存」「取消」 */
+html body .wrap #user-export-section .project-source-url-edit{flex:1 1 auto;width:auto!important;max-width:520px;min-width:0;min-height:32px;padding:5px 10px!important;border:1px solid var(--ui-border-strong)!important;border-radius:6px!important;background:#fff!important;color:var(--ui-text)!important;font-size:13.5px!important;font-weight:500!important;box-shadow:none!important;outline:0!important}
+html body .wrap #user-export-section .project-source-url-edit:focus{border-color:var(--ui-accent-2)!important;box-shadow:var(--ui-ring)!important}
+html body .wrap #user-export-section .project-source-edit-actions{display:inline-flex;align-items:center;gap:6px;flex:none}
+html body .wrap #user-export-section .project-source-edit-btn{height:30px;padding:0 12px;border:1px solid var(--ui-border-strong);border-radius:6px;background:#fff;color:var(--ui-text-2);font:inherit;font-size:13px;font-weight:500;line-height:28px;cursor:pointer;white-space:nowrap;transition:background-color .15s,border-color .15s,color .15s}
+html body .wrap #user-export-section .project-source-edit-btn:hover{background:var(--ui-subtle);color:var(--ui-text)}
+html body .wrap #user-export-section .project-source-edit-btn.is-primary{background:var(--ui-accent);border-color:var(--ui-accent);color:#fff}
+html body .wrap #user-export-section .project-source-edit-btn.is-primary:hover{background:#2f3c50;border-color:#2f3c50;color:#fff}
+
+/* 10 账号管理：「管理项目组」「刷新数据」「导出 Excel 报表」和标题同一行 */
+html body .wrap #user-system-settings-section .system-settings-head{align-items:center!important}
+html body .wrap #user-system-settings-section .system-settings-head-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-left:auto}
+
+/* 11 「最近30天」「全部用户」的下拉箭头：和新建任务页一样的细灰箭头（原来又粗又黑） */
+html body .wrap #user-system-settings-section .system-token-range-trigger::after{width:7px!important;height:7px!important;border-right:1.5px solid #7b8490!important;border-bottom:1.5px solid #7b8490!important}
+html body .wrap #user-system-settings-section .system-token-editable-picker::after{width:7px!important;height:7px!important;border-right:1.5px solid #7b8490!important;border-bottom:1.5px solid #7b8490!important}
+html body .wrap #user-system-settings-section [data-system-token-stat="averageDuration"] .system-token-stat-unit{margin:0 1px}
+
+/* 14 修改密码：点「修改密码」后在这一行上浮出一条编辑栏（输入框 + 保存 + 取消 排一行），不再挤在窄列里压住「已设置」；输入框和别处一样圆角 */
+html body .wrap #user-system-settings-section .system-password-cell.is-editing{overflow:visible!important}
+html body .wrap #user-system-settings-section .system-password-editor{position:absolute;right:10px;top:50%;transform:translateY(-50%);z-index:5;display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:340px;margin:0;padding:10px;border:1px solid var(--ui-border);border-radius:10px;background:#fff;box-shadow:0 10px 28px rgba(16,24,40,.12)}
+html body .wrap #user-system-settings-section .system-password-editor .system-password-edit{position:static!important;flex:1 1 auto;min-width:0;width:auto!important;height:32px!important;padding:0 10px!important;border:1px solid var(--ui-border-strong)!important;border-radius:6px!important;background:#fff!important;color:var(--ui-text)!important;font-size:13px!important;font-weight:500!important;line-height:30px!important;box-shadow:none!important;outline:0!important}
+html body .wrap #user-system-settings-section .system-password-editor .system-password-edit:focus{border-color:var(--ui-accent-2)!important;box-shadow:var(--ui-ring)!important}
+html body .wrap #user-system-settings-section .system-password-editor .system-password-action{flex:none;margin:0!important;min-height:32px!important}
+html body .wrap #user-system-settings-section .system-password-editor .system-password-action:first-of-type{background:var(--ui-accent)!important;border-color:var(--ui-accent)!important;color:#fff!important}
+html body .wrap #user-system-settings-section .system-password-editor .system-password-action:first-of-type:hover{background:#2f3c50!important;border-color:#2f3c50!important}
+
+/* 20 历史报告：比较期「26Q3 → 26Q4」一行写完；「删除」平时灰色，指上去才变红（和任务表一致） */
+html body .wrap #user-anomaly-section .hist-table td.hist-period{white-space:nowrap}
+html body .wrap #user-anomaly-section .hist-table [data-hist-act="delete"]:not(:hover):not(:focus-visible){color:var(--ui-text-3)!important}
+html body .wrap #user-anomaly-section .hist-table [data-hist-act="delete"]:is(:hover,:focus-visible){color:#b42318!important;border-color:#fecdca!important;background:#fef3f2!important}
+
+/* Help takes over the viewport, keeping the workbench mounted behind it. */
+html body:has(#user-help-section.is-active) { overflow: hidden !important; }
+html body:has(#user-help-section.is-active) .app-sidebar { display: none !important; }
+html body:has(#user-help-section.is-active) .wrap {
+  margin: 0 !important; padding: 0 !important; width: 100% !important;
+}
+html body .wrap #user-help-section.manual-workspace.is-active {
+  position: fixed !important; inset: 0 !important; z-index: 50;
+  padding: 0 !important; margin: 0 !important; border: 0 !important;
+  width: 100% !important; height: 100dvh !important; border-radius: 0 !important;
+  animation: none !important; overflow: hidden !important; background: #f5f6f8;
+}
+#workspace-manual { display: block; width: 100%; height: 100%; border: 0; }
+
+/* 15 一批外观修整（2026-12-22） */
+/* 任务名：日期单独一行 */
+html body .wrap .task-title-sep{display:none}
+html body .wrap .task-title-sep + .date-nowrap{display:block;font-weight:500;color:var(--ui-text-2)}
+/* 合并任务行：箭头不再像播放键 */
+html body .wrap #user-home-section .task-group-toggle{font-size:0!important;background:transparent!important}
+html body .wrap #user-home-section .task-group-toggle::before{content:"";width:16px;height:16px;background:var(--ui-text-3);-webkit-mask:var(--ui-ico-chevron) center/16px 16px no-repeat;mask:var(--ui-ico-chevron) center/16px 16px no-repeat;transform:rotate(-90deg)}
+html body .wrap #user-home-section .task-group-row.is-expanded .task-group-toggle{transform:none!important}
+html body .wrap #user-home-section .task-group-row.is-expanded .task-group-toggle::before{transform:none}
+/* 网址管理的国家标签：换行排完，去掉横向滚动条 */
+html body .wrap #user-export-section .project-source-tabs{grid-auto-flow:row!important;grid-template-columns:repeat(auto-fill,minmax(142px,1fr))!important;overflow:visible!important;gap:8px!important}
+html body .wrap #user-export-section .project-source-tab{width:auto!important;min-width:0!important;height:34px!important;min-height:34px!important;padding:0 14px!important}
+/* 选中的品牌卡：米黄改为灰蓝 */
+html body .wrap .platform-card.is-selected{background:var(--ui-accent-soft)!important;border-color:var(--ui-accent)!important}
+html body .wrap .platform-card.is-selected .platform-check{background:var(--ui-accent)!important;border-color:var(--ui-accent)!important;color:#fff!important}
+/* 模型管理：卡片收紧，用量条变细 */
+html body .wrap #user-results-section .api-provider-card{padding:18px 24px!important;margin-bottom:12px!important;row-gap:12px!important}
+html body .wrap #user-results-section .api-provider-card .api-model-configs{gap:12px!important}
+html body .wrap #user-results-section .api-provider-card .api-token-quota{background:transparent!important;border:0!important;border-top:1px solid var(--ui-border)!important;border-radius:0!important;padding:10px 0 0!important;margin:0!important;row-gap:6px!important}
+html body .wrap #user-results-section .api-token-quota-track{height:5px!important;min-height:0!important}
+/* 环形图图例两列靠拢 */
+html body .wrap #user-system-settings-section .system-token-static-country-legend .system-token-legend-items,
+html body .wrap #user-system-settings-section .system-token-static-country-legend:not(:has(.system-token-legend-items)){grid-template-columns:repeat(2,max-content)!important;justify-content:start!important;column-gap:36px!important}
+
+/* 新建任务：侧栏不再重复三个步骤，页内步骤条吸顶当目录 */
+html body .app-sidebar .task-nav-group .user-nav-sublist{display:none!important}
+html body .app-sidebar .task-nav-group .user-nav-parent::after{display:none!important}
+html body .wrap #user-create-range-section .create-steps{position:sticky!important;top:8px;z-index:40}
+/* 缺项：在字段下面标红说明 */
+html body .wrap .gx-missing::after{content:attr(data-missing);display:block;flex-basis:100%;width:100%;margin-top:6px;color:var(--ui-danger,#b42318);font-size:12.5px;line-height:1.5}
+html body .wrap .gx-missing :is(.range-chip-btn,.range-ai-trigger,.range-country-trigger,.platform-empty,#create-platform-grid){border:1px solid #f04438!important}
+
+/* 任务列表：去掉重复的日期和国家；完成行只说一次「已完成」 */
+html body .wrap .task-title-sep + .date-nowrap.is-dup{display:none}
+html body .wrap .task-table .task-range.is-country-dup{display:flex;flex-direction:column}
+html body .wrap .task-table .task-range.is-country-dup [data-task-country-label]{display:none}
+html body .wrap .task-table .task-range.is-country-dup .task-model-line{order:2;margin-top:0}
+html body .wrap .task-table tr[data-task-status="completed"] .task-badge{display:none!important}
+html body .wrap .task-table tr[data-task-status="completed"] .task-progress-line{display:none!important}
+html body .wrap .task-table tr[data-task-status="completed"]:not([data-task-group-row]) .task-progress-note[data-task-progress-note]{display:inline-block!important;color:var(--ui-success)!important;font-size:13px}
+html body .wrap .task-table tr[data-task-status="completed"] .task-progress-note::before{content:"✓ "}
+/* 网址管理搜索框；没有改动时保存按钮置灰 */
+html body .wrap #project-source-search{float:right;width:240px;height:30px;margin:-6px 0;padding:0 10px;border:1px solid var(--ui-border-strong);border-radius:var(--ui-radius);background:#fff;font:400 13px/1 inherit;color:var(--ui-text)}
+html body .wrap #project-source-focus-add:disabled{opacity:.45!important;cursor:default!important}

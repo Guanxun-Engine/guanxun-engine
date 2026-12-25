@@ -1,0 +1,2365 @@
+<!doctype html>
+<html lang="{{ ui_language or 'zh-CN' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{ app_title }} · 交付版</title>
+  <meta name="gx-channel" content="{{ gx_channel }}">
+  <link rel="icon" type="image/svg+xml" href="{{ workspace_asset('kantar-favicon.svg') }}">
+  <script>
+    (function () {
+      try {
+        var authSessionQueryName = 'auth_session';
+        var authSessionStorageKey = 'marketNewsAuthSessionToken';
+        if ({{ 'true' if cookie_login else 'false' }}) {
+          window.sessionStorage.removeItem(authSessionStorageKey);
+          return;
+        }
+        var url = new URL(window.location.href);
+        var storedToken = window.sessionStorage ? String(window.sessionStorage.getItem(authSessionStorageKey) || '').trim() : '';
+        if (!url.searchParams.get(authSessionQueryName) && storedToken) {
+          url.searchParams.set(authSessionQueryName, storedToken);
+          window.location.replace(url.pathname + url.search + url.hash);
+          return;
+        }
+      } catch (error) {}
+    }());
+  </script>
+  <script>
+    (function () {
+      var currentUserRole = {{ (current_user_role or 'user')|tojson }};
+      var userStorageSuffix = String({{ (current_user_name or current_user_email or 'User')|tojson }} || 'User').trim().toLowerCase() || 'user';
+      var activeModuleStorageKey = 'marketNewsUserActiveModuleV2:' + userStorageSuffix;
+      var adminOnlyModules = {
+        'user-email-settings-section': true,
+        'user-email-template-section': true
+      };
+      var moduleHosts = {
+        'user-home-section': 'user-home-section',
+        'user-help-section': 'user-help-section',
+        'user-create-range-section': 'user-create-range-section',
+        'user-create-brand-section': 'user-create-range-section',
+        'user-create-confirm-section': 'user-create-range-section',
+        'user-create-running-section': 'user-create-running-section',
+        'user-mapping-section': 'user-mapping-section',
+        'user-system-settings-section': 'user-system-settings-section',
+        'user-email-settings-section': 'user-email-settings-section',
+        'user-email-template-section': 'user-email-template-section',
+        'user-results-section': 'user-results-section',
+        'user-export-section': 'user-export-section',
+        'user-anomaly-section': 'user-anomaly-section'
+      };
+      // Readable page addresses shown in the address bar. Old #user-...-section links still work.
+      var readableModuleHashes = {
+        'user-home-section': 'tasks',
+        'user-create-range-section': 'create',
+        'user-create-brand-section': 'create-brands',
+        'user-create-confirm-section': 'create-confirm',
+        'user-create-running-section': 'task',
+        'user-results-section': 'models',
+        'user-export-section': 'urls',
+        'user-system-settings-section': 'accounts',
+        'user-anomaly-section': 'nps',
+        'user-help-section': 'help',
+        'user-mapping-section': 'mapping',
+        'user-email-settings-section': 'email',
+        'user-email-template-section': 'email-templates',
+        'user-manual-section': 'manual'
+      };
+      var moduleIdsByReadableHash = {};
+      Object.keys(readableModuleHashes).forEach(function (moduleId) {
+        moduleIdsByReadableHash[readableModuleHashes[moduleId]] = moduleId;
+      });
+      window.readableModuleHashes = readableModuleHashes;
+      try {
+        var readableHash = String(window.location.hash || '').replace(/^#/, '');
+        if (moduleIdsByReadableHash[readableHash] && window.history && window.history.replaceState) {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search + '#' + moduleIdsByReadableHash[readableHash]);
+        }
+      } catch (error) {}
+      function canAccessInitialModule(target) {
+        if (target === 'user-email-settings-section' || target === 'user-email-template-section') return false;
+        if (target === 'user-system-settings-section') return currentUserRole === 'admin' || currentUserRole === 'power_user';
+        return currentUserRole === 'admin' || !adminOnlyModules[target];
+      }
+      function normalizeInitialModule(target, hasTaskId) {
+        if (!target || target === 'user-range-section' || target === 'user-manual-section') return 'user-home-section';
+        if (target === 'user-create-running-section' && !hasTaskId) return 'user-create-range-section';
+        if (!canAccessInitialModule(target)) return 'user-home-section';
+        return moduleHosts[target] || 'user-home-section';
+      }
+      try {
+        var params = new URLSearchParams(window.location.search || '');
+        var hasTaskId = Boolean(String(params.get('task_id') || '').trim());
+        var hasArticleQuery = ['article_source', 'article_platform', 'article_keyword', 'article_limit', 'article_starred_only'].some(function (key) {
+          return params.has(key);
+        });
+        var hashTarget = String(window.location.hash || '').replace(/^#/, '');
+        var target = hashTarget;
+        var userStorageSuffix = String({{ (current_user_name or current_user_email or 'User')|tojson }} || 'User').trim().toLowerCase() || 'user';
+        var activeModuleStorageKey = 'marketNewsUserActiveModuleV2:' + userStorageSuffix;
+        if (hasArticleQuery) target = 'user-home-section';
+        else if (!target && hasTaskId) target = 'user-create-running-section';
+        else if (!target) target = window.localStorage ? window.localStorage.getItem(activeModuleStorageKey) : '';
+        var host = normalizeInitialModule(target, hasTaskId);
+        if (host === 'user-home-section' && target && !canAccessInitialModule(target)) {
+          if (window.localStorage) window.localStorage.setItem('marketNewsPermissionDenied', '1');
+          if (window.history && window.history.replaceState) {
+            var deniedUrl = new URL(window.location.href);
+            deniedUrl.hash = 'user-home-section';
+            window.history.replaceState(null, '', deniedUrl.pathname + deniedUrl.search + deniedUrl.hash);
+          }
+        }
+        if (host && host !== 'user-home-section') {
+          document.documentElement.setAttribute('data-initial-user-module', host);
+          document.write('<style id="initial-user-module-style">[data-user-module]{display:none!important}#' + host + '{display:block!important}</style>');
+        }
+      } catch (error) {}
+    }());
+  </script>
+  <link rel="stylesheet" href="{{ workspace_asset('workspace.css') }}">
+  <link rel="stylesheet" href="{{ workspace_asset('palette.css') }}">
+  <link rel="stylesheet" href="{{ workspace_asset('theme.css') }}">
+  <link rel="stylesheet" href="{{ workspace_asset('workbench-ux.css') }}">
+  <link rel="stylesheet" href="{{ workspace_asset('projects.css') }}">
+  <link rel="stylesheet" href="{{ workspace_asset('insight-review.css') }}">
+  <script>
+    const initialApiConfigured = {{ 'true' if ai_configured else 'false' }};
+    const savedProviderApiKeys = {{ provider_api_keys|tojson }};
+    const savedUserModelSettings = {{ (user_model_settings or {})|tojson }};
+    const renderedUserId = {{ (current_user_id or '')|tojson }};
+    const workspaceCookieLogin = {{ 'true' if cookie_login else 'false' }};
+    const renderedSessionId = {{ (current_session_id or '')|tojson }};
+    const currentUserStorageKey = {{ (current_user_name or current_user_email or 'User')|tojson }};
+    const currentUserRole = {{ (current_user_role or 'user')|tojson }};
+    const staticAssetBaseUrl = {{ url_for('static', filename='')|tojson }};
+    const platformLogoFileSet = new Set({{ platform_logo_files()|tojson }});
+    let currentUserConfigVersion = {{ current_user_config_version|tojson }};
+    let currentUserRegisteredEmail = {{ (current_user_email or '')|tojson }};
+    const currentCountryCode = {{ selected_country_code|tojson }};
+    const countryLanguagePreviewMap = {{ country_language_preview_map|tojson }};
+    const serverUiLanguage = {{ (ui_language or 'zh-CN')|tojson }};
+    const initialMappingUploadMeta = {{ (current_mapping_upload_meta if current_mapping_upload_meta is defined else {})|tojson }};
+    const createTaskCountryPlatforms = {{ create_task_country_platforms|tojson }};
+    const createTaskCountryPresetDefaults = {{ create_task_country_preset_defaults|tojson }};
+    const initialBrandPreset = {{ (news_form_state.get('brand_preset') or 'ecommerce_nps')|tojson }};
+    const paywallModeCountries = new Set({{ paywall_mode_countries|tojson }});
+    const currentUserEmailForTest = {{ (current_user_email or '')|tojson }};
+    const emailProviderSettings = {{ (email_settings.provider_settings or {})|tojson }};
+    const emailPreviewBrandLogoUrl = {{ url_for('static', filename='kantar-logo.svg')|tojson }};
+    const savedEmailTemplates = {{ email_templates|tojson }};
+    const workspaceProjectSources = {{ project_source_urls_by_country|tojson }};
+  </script>
+  <script defer src="{{ workspace_asset('projects.js') }}"></script>
+  <script defer src="{{ workspace_asset('insight-review.js') }}"></script>
+  <script defer src="{{ workspace_asset('hover-intent.js') }}"></script>
+  <script defer src="{{ workspace_asset('nps_feishu.js') }}"></script>
+  <script defer src="{{ workspace_asset('vendor/dompurify.min.js') }}"></script>
+  <script defer src="{{ workspace_asset('vendor/fuse.min.js') }}"></script>
+  <script defer src="{{ workspace_asset('vendor/papaparse.min.js') }}"></script>
+  <script defer src="{{ workspace_asset('workbench-ux.js') }}"></script>
+  <script defer src="{{ workspace_asset('workspace.js') }}"></script>
+  <script defer src="{{ workspace_asset('commands.js') }}"></script>
+  <script defer src="{{ workspace_asset('motion.js') }}"></script>
+</head>
+<body>
+  <div class="luxury-field" aria-hidden="true">
+    <span class="gold-line line-one"></span>
+    <span class="gold-line line-two"></span>
+    <span class="gold-line line-three"></span>
+    <span class="spark spark-one"></span>
+    <span class="spark spark-two"></span>
+    <span class="spark spark-three"></span>
+    <span class="spark spark-four"></span>
+  </div>
+  <aside class="app-sidebar" aria-label="工作台导航" data-i18n-attr="aria-label:workspaceNav">
+    <div class="sidebar-brand">
+      <div class="sidebar-logo-tile" aria-hidden="true">K</div>
+      <div class="sidebar-brand-text">
+        <div class="sidebar-app-name">{{ app_title }}</div>
+        <div class="sidebar-brand-name" title="{{ current_user_name or 'User' }}">{{ current_user_name or 'User' }}</div>
+      </div>
+    </div>
+    <div class="language-switch" role="group" aria-label="语言切换" data-i18n-attr="aria-label:languageSwitch">
+      <button class="language-option {{ 'is-active' if (ui_language or 'zh-CN') != 'en-US' else '' }}" type="button" data-language-option="zh-CN" aria-pressed="{{ 'false' if (ui_language or 'zh-CN') == 'en-US' else 'true' }}">CN</button>
+      <button class="language-option {{ 'is-active' if (ui_language or 'zh-CN') == 'en-US' else '' }}" type="button" data-language-option="en-US" aria-pressed="{{ 'true' if (ui_language or 'zh-CN') == 'en-US' else 'false' }}">EN</button>
+    </div>
+    <button type="button" class="sidebar-menu-toggle" id="workspace-menu-toggle" aria-expanded="false" aria-controls="workspace-navigation workspace-help">
+      <span data-i18n="pageNav">页面导航</span><span aria-hidden="true">⌄</span>
+    </button>
+    <nav class="user-nav" id="workspace-navigation" aria-label="页面导航" data-i18n-attr="aria-label:pageNav">
+      <button id="gx-launch" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <span>快捷搜索</span><kbd>Ctrl K</kbd>
+      </button>
+      <div class="user-nav-section-label" data-i18n="navWorkspace">核心工作台</div>
+      <button class="mini-btn js-user-nav" type="button" id="user-anomaly-nav" data-target="user-anomaly-section" data-icon="anomaly" title="上传 KPI 变化表，按指标变化找新闻并生成 NPS 归因分析报告" data-i18n="anomalyNavShort" data-i18n-attr="title:anomalyNavTitle">NPS 归因分析</button>
+      <div class="user-nav-group task-nav-group">
+        <button class="user-nav-parent js-user-nav" type="button" data-target="user-home-section" data-icon="task" title="每周新闻追踪与抓取任务管理" aria-label="任务管理" data-i18n="taskManagement" data-i18n-attr="aria-label:taskManagement">任务管理</button>
+        <div class="user-nav-sublist">
+          <button class="mini-btn js-user-nav" type="button" data-target="user-create-range-section" data-icon="range" data-i18n="crawlRange">抓取范围</button>
+          <button class="mini-btn js-user-nav" type="button" data-target="user-create-brand-section" data-icon="brand-map" data-i18n="brandMetricMapping">品牌与指标映射</button>
+          <button class="mini-btn js-user-nav" type="button" data-target="user-create-confirm-section" data-icon="confirm" data-i18n="confirmCreate">确认并创建</button>
+        </div>
+      </div>
+      <div class="user-nav-divider" aria-hidden="true"></div>
+      <div class="user-nav-section-label" data-i18n="navSystemConfig">系统配置</div>
+      <button class="mini-btn js-user-nav" type="button" data-target="user-results-section" data-icon="api" data-i18n="modelManagement">模型管理</button>
+      <button class="mini-btn js-user-nav" type="button" data-target="user-export-section" data-icon="url" data-i18n="websiteManagement">网址管理</button>
+      {% if can_view_account_dashboard %}
+	      <button class="mini-btn js-user-nav" type="button" data-target="user-system-settings-section" data-icon="account" data-i18n="accountManagement">账号管理</button>
+      {% endif %}
+      {% if current_user_role == 'admin' %}
+      <div class="user-nav-group email-nav-group is-disabled" data-email-management-disabled data-unfinished-feature hidden>
+        <button class="user-nav-parent email-nav-toggle" type="button" data-icon="email" aria-label="邮箱管理（开发中）" aria-expanded="false" aria-disabled="true" disabled data-i18n="emailManagement" data-i18n-attr="aria-label:emailManagement">邮箱管理（开发中）</button>
+        <div class="user-nav-sublist" hidden>
+          <button class="mini-btn js-user-nav" type="button" data-target="user-email-settings-section" data-icon="email" data-i18n="emailConfig">邮箱配置</button>
+          <button class="mini-btn js-user-nav" type="button" data-target="user-email-template-section" data-icon="template" data-i18n="notificationTemplate">通知模版</button>
+        </div>
+      </div>
+      {% endif %}
+    </nav>
+    <div class="sidebar-spacer"></div>
+    <button class="sidebar-help js-user-nav" id="workspace-help" type="button" data-target="user-help-section" aria-controls="user-help-section" data-i18n="helpAnnouncement" aria-label="帮助" data-i18n-attr="aria-label:helpAnnouncement"><span data-i18n="helpAnnouncement">帮助</span></button>
+    <a id="user-logout-link" class="mini-btn sidebar-logout" href="{{ url_for('logout') }}" data-i18n="logout">退出登录</a>
+  </aside>
+  <div class="wrap">
+    <div class="modal-overlay hidden" id="dev-mode-modal" role="dialog" aria-modal="true" aria-labelledby="dev-mode-heading">
+      <div class="modal-card">
+        <h3 id="dev-mode-heading">开发者模式</h3>
+        <p>请输入开发者模式访问密码。</p>
+        <label for="dev-mode-password">密码</label>
+        <input id="dev-mode-password" class="secret-input is-masked" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" />
+        <div class="modal-error" id="dev-mode-error"></div>
+        <div class="modal-actions">
+          <button type="button" class="mini-btn" id="dev-mode-cancel">取消</button>
+          <button type="button" class="btn" id="dev-mode-submit">确认</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-overlay hidden" id="user-api-test-modal" role="dialog" aria-modal="true" aria-labelledby="user-api-test-title">
+      <div class="modal-card">
+        <h3 id="user-api-test-title" data-i18n="aiConfigStatus">AI 配置状态</h3>
+        <p id="user-api-test-message" data-i18n="pleaseTestApiConfig">请先测试 API 配置。</p>
+        <div class="modal-actions">
+          <button type="button" class="btn" id="user-api-test-close" data-i18n="close">关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-overlay hidden" id="user-run-intercept-modal" role="dialog" aria-modal="true" aria-labelledby="user-run-intercept-title">
+      <div class="modal-card">
+        <h3 id="user-run-intercept-title" data-i18n="aiConfigRiskTip">AI 配置风险提示</h3>
+        <p id="user-run-intercept-message" data-i18n="aiConfigFallbackWarning">当前 AI 配置校验失败，继续抓取将按关键词筛选降级运行。</p>
+        <div class="modal-actions">
+          <button type="button" class="mini-btn" id="user-run-intercept-cancel" data-i18n="cancel">取消</button>
+          <button type="button" class="btn" id="user-run-intercept-confirm" data-i18n="forceContinue">强制继续</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-overlay hidden" id="create-config-alert-modal" role="dialog" aria-modal="true" aria-labelledby="create-config-alert-title">
+      <div class="modal-card config-alert-card">
+        <div class="config-alert-head">
+          <div class="config-alert-icon" aria-hidden="true">!</div>
+          <div>
+            <h3 class="config-alert-title" id="create-config-alert-title" data-i18n="configIncomplete">配置尚未完成</h3>
+            <p class="config-alert-sub" data-i18n="completeTaskConfigBeforeCreate">请先补齐任务配置，再创建抓取任务。</p>
+          </div>
+        </div>
+        <div class="config-alert-body">
+          <p class="config-alert-message" id="create-config-alert-message">请先选择国家 / 地区。</p>
+          <div class="config-alert-actions">
+            <button type="button" class="btn create-next-btn" id="create-config-alert-confirm" data-i18n="gotIt">知道了</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-overlay hidden" id="brand-suggest-modal" role="dialog" aria-modal="true" aria-labelledby="brand-suggest-title">
+      <div class="modal-card brand-suggest-card">
+        <div class="brand-suggest-hero">
+          <div class="brand-suggest-icon" aria-hidden="true">
+            <svg viewBox="0 0 32 32" focusable="false">
+              <path d="M16 3.5 28.5 25a2.2 2.2 0 0 1-1.9 3.3H5.4A2.2 2.2 0 0 1 3.5 25L16 3.5Z" fill="#ffffff" stroke="#2b333c" stroke-width="2.1" stroke-linejoin="round"></path>
+              <path d="M16 10.4v7.2" fill="none" stroke="#2b333c" stroke-width="2.8" stroke-linecap="round"></path>
+              <circle cx="16" cy="22.8" r="1.7" fill="#2b333c"></circle>
+            </svg>
+          </div>
+          <div>
+            <h3 id="brand-suggest-title">品牌匹配确认</h3>
+            <p id="brand-suggest-message">请确认新增品牌是否已匹配到系统品牌；如需保留原输入，也可以按原品牌继续添加。</p>
+          </div>
+        </div>
+        <div class="brand-suggest-body">
+          <div class="brand-suggest-list" id="brand-suggest-list"></div>
+          <div class="modal-actions">
+            <button type="button" class="mini-btn" id="brand-suggest-cancel">取消</button>
+            <button type="button" class="mini-btn" id="brand-suggest-force">按原品牌添加</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-overlay hidden" id="delete-user-modal" role="dialog" aria-modal="true" aria-labelledby="delete-user-title">
+      <div class="delete-user-modal">
+        <button class="delete-user-close" type="button" id="delete-user-close" aria-label="关闭" data-i18n-attr="aria-label:close">×</button>
+        <div class="delete-user-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 14h10l1-14"></path><path d="M9 7V4h6v3"></path></svg>
+        </div>
+        <h3 class="delete-user-title" id="delete-user-title" data-i18n="confirmDeleteUser">确认删除该用户?</h3>
+        <p class="delete-user-copy" data-i18n="deleteUserCopy">账号及其数据将永久删除。</p>
+        <div class="delete-user-target">
+          <span class="system-avatar-small" id="delete-user-avatar">?</span>
+          <div>
+            <div class="delete-user-target-name" id="delete-user-name">-</div>
+            <div class="delete-user-target-email" id="delete-user-email">-</div>
+          </div>
+        </div>
+        <div class="delete-user-actions">
+          <button class="delete-user-cancel" type="button" id="delete-user-cancel" data-i18n="cancel">取消</button>
+          <button class="delete-user-confirm" type="button" id="delete-user-confirm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 14h10l1-14"></path><path d="M9 7V4h6v3"></path></svg><span data-i18n="confirmDelete">确认删除</span></button>
+        </div>
+        <div class="delete-user-error" id="delete-user-error"></div>
+      </div>
+    </div>
+
+    <div class="modal-overlay hidden" id="delete-task-modal" role="dialog" aria-modal="true" aria-labelledby="delete-task-title">
+      <div class="delete-task-modal">
+        <button class="delete-task-close" type="button" id="delete-task-close" aria-label="关闭" data-i18n-attr="aria-label:close">×</button>
+        <div class="delete-task-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 14h10l1-14"></path><path d="M9 7V4h6v3"></path></svg>
+        </div>
+        <h3 class="delete-task-title" id="delete-task-title" data-i18n="confirmDeleteTask">确认删除该任务?</h3>
+        <p class="delete-task-copy" data-i18n="deleteTaskCopy">任务及相关记录将永久删除。</p>
+        <div class="delete-task-target">
+          <img class="delete-task-flag" id="delete-task-flag" hidden src="{{ workspace_asset('kantar-favicon.svg') }}" alt="">
+          <div>
+            <div class="delete-task-target-name" id="delete-task-name">-</div>
+            <div class="delete-task-target-meta" id="delete-task-meta">-</div>
+          </div>
+        </div>
+        <div class="delete-task-actions">
+          <button class="delete-task-cancel" type="button" id="delete-task-cancel" data-i18n="cancel">取消</button>
+          <button class="delete-task-confirm" type="button" id="delete-task-confirm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 14h10l1-14"></path><path d="M9 7V4h6v3"></path></svg><span data-i18n="confirmDelete">确认删除</span></button>
+        </div>
+        <div class="delete-task-error" id="delete-task-error"></div>
+      </div>
+    </div>
+
+    <div class="modal-overlay hidden" id="delete-source-modal" role="dialog" aria-modal="true" aria-labelledby="delete-source-title">
+      <div class="delete-source-modal">
+        <button class="delete-source-close" type="button" id="delete-source-close" aria-label="关闭" data-i18n-attr="aria-label:close">×</button>
+        <div class="delete-source-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 14h10l1-14"></path><path d="M9 7V4h6v3"></path></svg>
+        </div>
+        <h3 class="delete-source-title" id="delete-source-title" data-i18n="confirmDeleteWebsite">确认删除该网址?</h3>
+        <p class="delete-source-copy" data-i18n="deleteWebsiteCopy">点击「保存设置」后删除该网址。</p>
+        <div class="delete-source-target">
+          <img class="delete-source-logo" id="delete-source-logo" src="{{ workspace_asset('kantar-favicon.svg') }}" alt="">
+          <div>
+            <div class="delete-source-target-name" id="delete-source-url">-</div>
+            <div class="delete-source-target-meta" id="delete-source-meta">-</div>
+          </div>
+        </div>
+        <div class="delete-source-actions">
+          <button class="delete-source-cancel" type="button" id="delete-source-cancel" data-i18n="cancel">取消</button>
+          <button class="delete-source-confirm" type="button" id="delete-source-confirm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 14h10l1-14"></path><path d="M9 7V4h6v3"></path></svg><span data-i18n="confirmDelete">确认删除</span></button>
+        </div>
+        <div class="delete-source-error" id="delete-source-error"></div>
+      </div>
+    </div>
+
+    <div class="modal-overlay hidden" id="delete-mapping-modal" role="dialog" aria-modal="true" aria-labelledby="delete-mapping-title">
+      <div class="delete-source-modal">
+        <button class="delete-source-close" type="button" id="delete-mapping-close" aria-label="关闭">×</button>
+        <div class="delete-source-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 14h10l1-14"></path><path d="M9 7V4h6v3"></path></svg>
+        </div>
+        <h3 class="delete-source-title" id="delete-mapping-title" data-i18n="confirmDeleteMappingIndicator">确认删除该映射指标?</h3>
+        <p class="delete-source-copy" data-i18n="deleteMappingIndicatorCopy">删除后，该映射指标将不再参与后续新闻抓取任务。</p>
+        <div class="delete-source-target">
+          <div class="delete-source-logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 14h10l1-14"></path><path d="M9 7V4h6v3"></path></svg>
+          </div>
+          <div>
+            <div class="delete-source-target-name" id="delete-mapping-question">-</div>
+            <div class="delete-source-target-meta" id="delete-mapping-text">-</div>
+          </div>
+        </div>
+        <div class="delete-source-actions">
+          <button class="delete-source-cancel" type="button" id="delete-mapping-cancel" data-i18n="cancel">取消</button>
+          <button class="delete-source-confirm" type="button" id="delete-mapping-confirm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 14h10l1-14"></path><path d="M9 7V4h6v3"></path></svg><span data-i18n="confirmDelete">确认删除</span></button>
+        </div>
+        <div class="delete-source-error" id="delete-mapping-error"></div>
+      </div>
+    </div>
+
+    <div class="modal-overlay hidden" id="delete-custom-model-modal" role="dialog" aria-modal="true" aria-labelledby="delete-custom-model-title">
+      <div class="delete-source-modal">
+        <button class="delete-source-close" type="button" id="delete-custom-model-close" aria-label="关闭">×</button>
+        <div class="delete-source-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 14h10l1-14"></path><path d="M9 7V4h6v3"></path></svg>
+        </div>
+        <h3 class="delete-source-title" id="delete-custom-model-title">确认删除该自定义模型?</h3>
+        <p class="delete-source-copy">删除后，该自定义模型配置将从当前账号的模型管理中移除。</p>
+        <div class="delete-source-target">
+          <div class="delete-source-target-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 14h10l1-14"></path><path d="M9 7V4h6v3"></path></svg>
+          </div>
+          <div>
+            <div class="delete-source-target-name" id="delete-custom-model-name">自定义模型1</div>
+            <div class="delete-source-target-meta">当前账号的自定义模型</div>
+          </div>
+        </div>
+        <div class="delete-source-actions">
+          <button class="delete-source-cancel" type="button" id="delete-custom-model-cancel" data-i18n="cancel">取消</button>
+          <button class="delete-source-confirm" type="button" id="delete-custom-model-confirm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 14h10l1-14"></path><path d="M9 7V4h6v3"></path></svg><span data-i18n="confirmDelete">确认删除</span></button>
+        </div>
+        <div class="delete-source-error" id="delete-custom-model-error"></div>
+      </div>
+    </div>
+
+    <div class="modal-overlay hidden" id="reset-source-modal" role="dialog" aria-modal="true" aria-labelledby="reset-source-title">
+      <div class="reset-source-modal">
+        <button class="reset-source-close" type="button" id="reset-source-close" aria-label="关闭" data-i18n-attr="aria-label:close">×</button>
+        <div class="reset-source-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 4v6h6"></path><path d="M20 20v-6h-6"></path><path d="M5.5 15a7 7 0 0 0 11.9 2.5L20 15"></path><path d="M18.5 9A7 7 0 0 0 6.6 6.5L4 9"></path></svg>
+        </div>
+        <h3 class="reset-source-title" id="reset-source-title" data-i18n="confirmRestoreDefaultWebsites">确认恢复默认网址?</h3>
+        <p class="reset-source-copy" data-i18n="restoreDefaultWebsitesCopy">恢复当前国家的默认网址。点击「保存设置」后生效。</p>
+        <div class="reset-source-target">
+          <span class="system-avatar-small">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6"></path><path d="M20 20v-6h-6"></path><path d="M5.5 15a7 7 0 0 0 11.9 2.5L20 15"></path><path d="M18.5 9A7 7 0 0 0 6.6 6.5L4 9"></path></svg>
+          </span>
+          <div>
+            <div class="reset-source-target-name" data-i18n="restoreSystemDefaultWebsites">恢复系统默认网址</div>
+            <div class="reset-source-target-meta" data-i18n="allCountriesTargetSearchUrl">当前国家 · 目标搜索网址</div>
+          </div>
+        </div>
+        <div class="reset-source-actions">
+          <button class="reset-source-cancel" type="button" id="reset-source-cancel" data-i18n="cancel">取消</button>
+          <button class="reset-source-confirm" type="button" id="reset-source-confirm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6"></path><path d="M20 20v-6h-6"></path><path d="M5.5 15a7 7 0 0 0 11.9 2.5L20 15"></path><path d="M18.5 9A7 7 0 0 0 6.6 6.5L4 9"></path></svg><span data-i18n="confirmRestore">确认恢复</span></button>
+        </div>
+        <div class="reset-source-error" id="reset-source-error"></div>
+      </div>
+    </div>
+
+    <!-- AI configuration section intentionally removed for normal users; navigation tab remains. -->
+
+    <section class="card user-module manual-workspace" id="user-help-section" data-user-module hidden>
+      {% set manual_url = workspace_asset('guide/manual.html') %}
+      <iframe id="workspace-manual" title="观讯引擎操作说明书" data-src="{{ manual_url }}"
+              referrerpolicy="no-referrer" allowfullscreen></iframe>
+    </section>
+
+    {% set has_initial_task_detail = (request.args.get('task_id') or '')|trim %}
+    <section class="card user-module {{ '' if has_initial_task_detail else 'is-active' }}" id="user-home-section" data-user-module{% if has_initial_task_detail %} hidden{% endif %}>
+      <div class="task-dashboard">
+        <div class="task-topbar">
+          <div class="task-welcome">
+            <h1 class="task-title" data-i18n="welcomeBack" data-i18n-vars='{"name": {{ (current_user_name or "User")|tojson }} }'>欢迎回来，{{ current_user_name or 'User' }}</h1>
+          </div>
+          <div class="ir-create">
+            <button id="ir-repeat" type="button" hidden>沿用上次任务</button>
+            <button class="btn task-new-btn js-user-nav" type="button" data-target="user-create-range-section" data-new-create-task data-i18n="createTask">+ 新建抓取任务</button>
+          </div>
+        </div>
+
+        <div class="task-stat-grid">
+          <div class="task-stat-card">
+            <div class="task-icon blue" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <rect x="7.5" y="5.5" width="9" height="13" rx="1.8"></rect>
+                <path d="M10 9h4"></path>
+                <path d="M10 12.5h4"></path>
+                <path d="M10 16h3"></path>
+              </svg>
+            </div>
+            <div class="task-stat-copy">
+              <div class="task-stat-label" data-i18n="runningTasks">正在抓取任务</div>
+              <div class="task-stat-value" data-task-stat-value="running">{{ user_home_state.active_count }}</div>
+            </div>
+          </div>
+          <div class="task-stat-card">
+            <div class="task-icon green" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="m6.5 12.5 3.6 3.6 7.4-8.2"></path>
+              </svg>
+            </div>
+            <div class="task-stat-copy">
+              <div class="task-stat-label" data-i18n="completedTasks">已完成任务</div>
+              <div class="task-stat-value" data-task-stat-value="completed">{{ user_home_state.completed_count }}</div>
+            </div>
+          </div>
+          <div class="task-stat-card">
+            <div class="task-icon purple" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <rect x="6.5" y="7" width="11" height="10.5" rx="1.8"></rect>
+                <path d="M9.5 15v-3.5"></path>
+                <path d="M12 15V9.5"></path>
+                <path d="M14.5 15v-2"></path>
+              </svg>
+            </div>
+            <div class="task-stat-copy">
+              <div class="task-stat-label" data-i18n="pendingTasks">待处理任务</div>
+              <div class="task-stat-value" data-task-stat-value="pending">{{ user_home_state.pending_count }}</div>
+              <div class="task-stat-note" data-task-stat-pending-note data-draft-count="{{ user_home_state.draft_count }}" data-failed-count="{{ user_home_state.failed_count }}">草稿 {{ user_home_state.draft_count }} · 失败 {{ user_home_state.failed_count }}</div>
+            </div>
+          </div>
+          <div class="task-stat-card">
+            <div class="task-icon orange" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <rect x="6.5" y="7" width="11" height="10.5" rx="1.8"></rect>
+                <path d="M9.5 5.5v3"></path>
+                <path d="M14.5 5.5v3"></path>
+                <path d="M8.8 11h6.4"></path>
+                <path d="M10 14h.01"></path>
+                <path d="M12 14h.01"></path>
+                <path d="M14 14h.01"></path>
+              </svg>
+            </div>
+            <div class="task-stat-copy">
+              <div class="task-stat-label" data-i18n="totalNews">累计抓取新闻</div>
+              <div class="task-stat-value" data-task-stat-value="total-articles" data-server-total="{{ user_home_state.total_articles }}">{{ user_home_state.total_articles }}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="task-board">
+          <div class="task-toolbar">
+            <div class="task-tabs">
+              <button class="task-tab is-active" type="button" data-task-filter="all" data-i18n-prefix="allTasks">全部任务 <span class="task-count">{{ user_home_state.task_table_rows|length }}</span></button>
+              <button class="task-tab" type="button" data-task-filter="running" data-i18n-prefix="running">抓取中 <span class="task-count">{{ user_home_state.active_count }}</span></button>
+              <button class="task-tab" type="button" data-task-filter="completed" data-i18n-prefix="completed">已完成 <span class="task-count">{{ user_home_state.completed_count }}</span></button>
+              <button class="task-tab" type="button" data-task-filter="failed" data-i18n-prefix="failed">失败 <span class="task-count">{{ user_home_state.failed_count }}</span></button>
+              <button class="task-tab" type="button" data-task-filter="draft" data-i18n-prefix="draft">草稿 <span class="task-count">{{ user_home_state.draft_count }}</span></button>
+            </div>
+            <div class="task-tools">
+              <div class="task-search">
+                <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m16 16 4 4"></path></svg>
+                <input id="task-table-search" type="search" placeholder="搜索任务名称、国家..." autocomplete="off" aria-label="搜索任务名称或国家" data-i18n-attr="placeholder:searchTasksPlaceholder;aria-label:searchTasksAria">
+              </div>
+            </div>
+          </div>
+
+          <div class="task-table-card">
+            <div class="task-table-scroll" tabindex="0" role="region" aria-label="任务列表" data-i18n-attr="aria-label:taskManagement">
+            <table class="task-table">
+              <thead>
+                <tr>
+                  <th data-sort-key="title" aria-sort="none"><button class="th-sort-btn" type="button"><span data-i18n="taskInfo">任务信息</span><span class="th-sort-icon" aria-hidden="true"></span></button></th>
+                  <th data-sort-key="scope" aria-sort="none"><button class="th-sort-btn" type="button"><span data-i18n="monitoringScope">监测范围</span><span class="th-sort-icon" aria-hidden="true"></span></button></th>
+                  <th data-sort-key="brands" aria-sort="none"><button class="th-sort-btn" type="button"><span data-i18n="platformsBrands">平台与品牌</span><span class="th-sort-icon" aria-hidden="true"></span></button></th>
+                  <th data-sort-key="progress" aria-sort="none"><button class="th-sort-btn" type="button"><span data-i18n="progressStatus">进度 / 状态</span><span class="th-sort-icon" aria-hidden="true"></span></button></th>
+                  <th data-sort-key="created" aria-sort="descending"><button class="th-sort-btn" type="button"><span data-i18n="createdAt">创建时间</span><span class="th-sort-icon" aria-hidden="true"></span></button></th>
+                  <th><span class="task-actions-head"><span data-i18n="actions">操作</span></span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for task in user_home_state.task_table_rows %}
+                <tr data-task-table-row data-task-id="{{ task.task_id or task.delete_id }}" data-task-title="{{ task.title }}" data-task-status="{{ 'failed' if task.status_label == '失败' else ('completed' if task.status_label == '已完成' else ('running' if task.status_label == '抓取中' else 'draft')) }}" data-task-delete-kind="{{ task.delete_kind }}" data-task-delete-id="{{ task.delete_id }}" {% if task.delete_kind == 'job' %}data-task-job-id="{{ task.delete_id }}"{% endif %} data-task-sort-ts="{{ task.sort_ts or 0 }}" data-task-article-count="{{ task.article_count or 0 }}" data-task-article-source="{{ task.article_source or '' }}" data-task-country-code="{{ task.country_code or selected_country_code }}" data-task-ai-model-label="{{ task.ai_model_label or '' }}" data-task-briefing-download-url="{{ task.briefing_download_url or '' }}" data-task-summary-download-url="{{ task.summary_excel_download_url or '' }}" data-task-execution-info='{{ (task.execution_info or {})|tojson|e }}' data-task-failure-reason="{{ task.failure_reason or '' }}" data-task-can-rebuild="{{ '1' if task.can_rebuild_exports else '' }}" data-task-copy-config='{{ task.copy_config|tojson|e }}' data-task-search="{{ (task.title ~ ' ' ~ task.country_label ~ ' ' ~ (task.country_model_label or '') ~ ' ' ~ task.desc ~ ' ' ~ task.start_date ~ ' ' ~ task.end_date ~ ' ' ~ task.status_label)|lower }}">
+                  <td>
+                    <div class="task-info">
+                      {% if task.country_flag_code %}<img loading="lazy" class="task-flag" src="https://flagcdn.com/w40/{{ task.country_flag_code }}.png" alt="">{% else %}<span class="task-flag" style="background:#cfd7e3"></span>{% endif %}
+                      <div>
+                        <div class="task-name-line">{{ task.title }} <span class="task-badge {{ task.badge_kind }}" data-task-status-label="{{ task.status_label }}">{{ task.status_label }}</span>{% if task.anomaly_run_url %} <a class="task-anomaly-link" href="{{ task.anomaly_run_url }}" data-i18n="openAnomalyRun" style="font-size:12px;font-weight:600;color:#4a74bd;margin-left:4px">查看 NPS 归因 ›</a>{% endif %}</div>
+                        <div class="task-desc" data-task-desc{% if not task.desc or '电商平台与品牌新闻' in task.desc %} hidden{% endif %}>{{ task.desc }}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td><div class="task-range"><span data-task-country-label data-task-country-raw="{{ task.country_label }}" data-task-model-label="{{ task.ai_model_label or '' }}">{{ task.country_label }}</span><span class="task-model-line"{% if not task.ai_model_label %} hidden{% endif %}>{{ (task.ai_model_label or '')|replace('（', ' (')|replace('）', ') ')|trim }}</span><span data-task-range-value data-task-range-label="{{ task.range_label or '' }}">{% if task.range_label %}{{ task.range_label }}{% elif task.days_count %}{% if task.days_count == 1 %}最近24小时{% else %}最近{{ task.days_count }}天{% endif %}{% elif task.start_date or task.end_date %}{{ task.start_date or '-' }} ~ {{ task.end_date or '-' }}{% else %}请选择时间范围{% endif %}</span><span class="task-muted" data-task-range-note data-task-range-label="{{ task.range_label or '' }}" data-task-days-count="{{ task.days_count or '' }}" data-task-range-status="{{ task.range_status }}">{{ task.range_status }}</span></div></td>
+                  {# 一行放得下 5 个图标；超过 5 个时只放 4 个，后面接「+N」，不再折到第二行。没有品牌名（只有个数）的任务不画图标，只写「N 个品牌」 #}
+                  {% set shown_logo_names = task.platform_logo_names[:(4 if task.platform_count > 5 else 5)] %}
+                  <td><div class="task-platform-cell">{% if shown_logo_names %}<div class="task-brand-icons">{% for logo_name in shown_logo_names %}<span class="task-brand-icon" data-task-brand-logo-name="{{ logo_name }}">{{ logo_name[:1] }}</span>{% endfor %}{% if task.platform_count > shown_logo_names|length %}<span class="task-brand-more">+{{ task.platform_count - shown_logo_names|length }}</span>{% endif %}</div>{% endif %}<span class="task-muted" data-task-brand-count="{{ task.platform_count }}">{{ task.platform_count }} 个品牌</span></div></td>
+                  {% set task_outputs_ready = task.briefing_download_url and task.summary_excel_download_url %}
+                  {% set task_display_completed = task.status_label == '已完成' and task_outputs_ready %}
+                  {% set task_display_percent = 100 if task_display_completed else task.progress_percent %}
+                  {% set task_display_note = '已完成' if task_display_completed else task.progress_note %}
+                  {% set task_display_kind = 'green' if task_display_completed else task.progress_kind %}
+                  <td><div class="task-progress{% if task.delete_kind == 'draft' %} is-draft{% endif %}"><div class="task-progress-line"><div class="task-bar {{ task_display_kind }}"><span style="width:{{ task_display_percent }}%"></span></div><span>{{ task_display_percent|int }}%</span></div><span class="task-muted task-progress-note gray" data-task-progress-note="{{ task_display_note }}">{{ task_display_note }}</span>{% if task.failure_reason %}<span class="task-failure-reason" title="{{ task.failure_reason }}">{{ task.failure_reason }}</span>{% elif task.status_label == '失败' %}<span class="task-failure-reason" data-i18n="failureReasonUnknown">没有记录具体原因。</span>{% endif %}</div></td>
+                  <td>{{ task.created_label }}</td>
+                  <td><div class="task-actions"><button class="task-action-btn" type="button" title="查看任务" aria-label="查看任务" data-i18n-attr="title:viewTask;aria-label:viewTask"><svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"></path><circle cx="12" cy="12" r="2.5"></circle></svg></button>{% if task.briefing_download_url and task.summary_excel_download_url %}<button class="task-action-btn" type="button" data-download-task-row title="下载任务结果" aria-label="下载任务结果" data-i18n-attr="title:downloadTaskResults;aria-label:downloadTaskResults"><svg viewBox="0 0 24 24"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M5 21h14"></path></svg></button>{% endif %}{% if task.show_copy_action %}<button class="task-action-btn" type="button" data-copy-task-row title="复制任务配置" aria-label="复制任务配置" data-i18n-attr="title:copyTaskConfig;aria-label:copyTaskConfig"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button>{% endif %}{% if task.allow_delete_action %}<button class="task-action-btn task-delete-btn" type="button" data-delete-task-row title="删除任务" aria-label="删除任务" data-i18n-attr="title:deleteTask;aria-label:deleteTask"><svg viewBox="0 0 24 24"><path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 14h10l1-14"></path><path d="M9 7V4h6v3"></path></svg></button>{% endif %}</div></td>
+                </tr>
+                {% else %}
+                <tr data-task-empty-state><td class="task-empty-cell" colspan="6"><div class="task-muted task-empty-message" data-i18n="emptyTasks">暂无任务。请点击“新建抓取任务”创建。</div></td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+            </div>
+            <div class="task-footer">
+              <span id="task-table-total" data-i18n="taskTotal" data-task-count-total="{{ user_home_state.task_table_rows|length }}" data-i18n-vars='{"count": {{ user_home_state.task_table_rows|length }} }'>共 {{ user_home_state.task_table_rows|length }} 条任务</span>
+            </div>
+          </div>
+        </div>
+
+        {% if true %}
+        <div class="file-share-panel" aria-label="成果档案库" data-i18n-attr="aria-label:resultLibraryTitle">
+          <div class="file-share-head">
+            <div>
+              <div class="file-share-title">
+                <span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4H11l2 2h3.5A2.5 2.5 0 0 1 19 8.5v1"></path><rect x="4" y="8" width="16" height="12" rx="2.5"></rect><path d="M8 13h8"></path><path d="M8 16h5"></path></svg></span>
+                <span data-i18n="resultLibraryTitle">成果档案库</span>
+              </div>
+            </div>
+            <div class="file-share-tools">
+              <label class="file-share-search">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m16 16 4 4"></path></svg>
+                <input id="result-library-search" type="search" placeholder="搜索任务名称、国家、AI 模型..." aria-label="搜索结果文件" data-i18n-attr="placeholder:resultLibrarySearchPlaceholder;aria-label:resultLibrarySearchAria">
+              </label>
+            </div>
+          </div>
+          <div class="file-share-table-wrap">
+            <table class="file-share-table">
+              <thead>
+                <tr>
+                  <th data-result-sort-key="name" aria-sort="none"><button class="th-sort-btn" type="button"><span data-i18n="taskName">任务名称</span><span class="th-sort-icon" aria-hidden="true"></span></button></th>
+                  <th data-result-sort-key="country" aria-sort="none"><button class="th-sort-btn" type="button"><span data-i18n="countryRegionCompact">国家/地区</span><span class="th-sort-icon" aria-hidden="true"></span></button></th>
+                  <th data-result-sort-key="range" aria-sort="none"><button class="th-sort-btn" type="button"><span data-i18n="timeRange">时间范围</span><span class="th-sort-icon" aria-hidden="true"></span></button></th>
+                  <th data-result-sort-key="model" aria-sort="none"><button class="th-sort-btn" type="button"><span data-i18n="resultLibraryAiModel">所用 AI 模型</span><span class="th-sort-icon" aria-hidden="true"></span></button></th>
+                  <th data-result-sort-key="brands" aria-sort="none"><button class="th-sort-btn" type="button"><span data-i18n="selectedBrands">选择品牌</span><span class="th-sort-icon" aria-hidden="true"></span></button></th>
+                  <th data-result-sort-key="created" aria-sort="descending"><button class="th-sort-btn" type="button"><span data-i18n="createdAt">创建时间</span><span class="th-sort-icon" aria-hidden="true"></span></button></th>
+                  <th><span data-i18n="actions">操作</span></th>
+                </tr>
+              </thead>
+              <tbody id="result-library-body">
+                {% for result_row in user_home_state.result_library_rows %}
+                <tr data-result-library-row data-task-id="{{ result_row.task_id }}" data-task-job-id="{{ result_row.task_id }}" data-task-delete-kind="job" data-task-delete-id="{{ result_row.task_id }}" data-task-title="{{ result_row.task_name }}" data-task-status="completed" data-task-country-code="{{ result_row.country_code }}" data-task-article-source="{{ result_row.article_source or '' }}" data-task-article-count="{{ result_row.article_count or 0 }}" data-task-briefing-download-url="{{ result_row.briefing_download_url or '' }}" data-task-summary-download-url="{{ result_row.summary_excel_download_url or '' }}" data-task-copy-config='{{ result_row.copy_config|tojson|e }}' data-result-search="{{ result_row.search_text }}">
+                  <td>{{ result_row.task_name }}</td>
+                  <td><span class="file-share-country">{% if result_row.country_flag_code %}<img loading="lazy" src="https://flagcdn.com/w40/{{ result_row.country_flag_code }}.png" alt="">{% else %}<span class="file-share-country-dot" aria-hidden="true"></span>{% endif %}<span data-result-country-label="{{ result_row.country_label }}">{{ result_row.country_label }}</span></span></td>
+                  <td class="file-share-muted" data-result-date-range="{{ result_row.date_range }}">{{ result_row.date_range }}</td>
+                  <td>{{ result_row.ai_model }}</td>
+                  <td class="file-share-brands" title="{{ result_row.selected_brands_label }}"><span class="file-share-brand-list">{% set brand_preview = (result_row.selected_brand_preview or (result_row.selected_brands_label.split('、') if result_row.selected_brands_label and result_row.selected_brands_label != '-' else []))[:2] %}{% set brand_total = result_row.selected_brands|length if result_row.selected_brands else (result_row.selected_brands_label.split('、')|length if result_row.selected_brands_label and result_row.selected_brands_label != '-' else 0) %}{% for brand_name in brand_preview %}<span class="file-share-brand-chip">{{ brand_name }}</span>{% endfor %}{% if brand_total > brand_preview|length %}<span class="file-share-brand-more">+{{ brand_total - brand_preview|length }}</span>{% endif %}{% if not brand_preview %}<span class="file-share-muted">-</span>{% endif %}</span></td>
+                  <td class="file-share-muted file-share-time">{{ result_row.created_at or '-' }}</td>
+                  <td><div class="file-share-actions"><button class="file-share-action" type="button" data-download-task-row aria-label="下载" title="下载任务结果" data-i18n-attr="aria-label:download;title:downloadTaskResults"><svg viewBox="0 0 24 24"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M5 21h14"></path></svg></button><button class="file-share-action" type="button" data-copy-task-row aria-label="复制模板" title="复制任务配置" data-i18n-attr="aria-label:copyTemplate;title:copyTaskConfig"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="file-share-action danger" type="button" data-delete-task-row aria-label="删除任务" title="删除任务" data-i18n-attr="aria-label:deleteTask;title:deleteTask"><svg viewBox="0 0 24 24"><path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 14h10l1-14"></path><path d="M9 7V4h6v3"></path></svg></button></div></td>
+                </tr>
+                {% else %}
+                <tr data-result-library-empty><td colspan="7" class="file-share-muted" data-i18n="resultLibraryEmpty">暂无已完成任务结果文件</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <div class="file-share-footer">
+            <div class="file-share-page-info">
+              <span id="result-library-total" data-result-library-count="{{ user_home_state.result_library_rows|length }}">共 {{ user_home_state.result_library_rows|length }} 条任务</span>
+            </div>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card user-module create-task-page" id="user-create-range-section" data-user-module hidden>
+      <div class="create-shell">
+        <button class="create-back js-user-nav" type="button" data-target="user-home-section" data-i18n="backToTaskManagement">← 返回任务管理</button>
+        <div class="create-heading">
+          <h1 data-i18n="createTaskTitle">新建抓取任务</h1>
+        </div>
+        <div class="create-steps">
+          <button class="create-step is-active js-user-nav" type="button" data-target="user-create-range-section"><span>1</span><span data-i18n="crawlRange">抓取范围</span></button>
+          <button class="create-step js-user-nav" type="button" data-target="user-create-brand-section"><span>2</span><span data-i18n="brandMetricMapping">品牌与指标映射</span></button>
+          <button class="create-step js-user-nav" type="button" data-target="user-create-confirm-section"><span>3</span><span data-i18n="confirmCreate">确认并创建</span></button>
+        </div>
+        <div class="create-main range-main">
+          <div class="range-task-name-field range-task-name-outside">
+            <label for="create-task-name-input"><span data-i18n="taskName">任务名称</span></label>
+            <input class="range-task-name-input" id="create-task-name-input" name="task_name" form="user-crawl-form" type="text" value="{{ news_form_state.task_name }}" placeholder="例如：日本电商新闻 · 最近 7 天" data-i18n-attr="placeholder:taskNamePlaceholder">
+          </div>
+          <div class="create-panel range-panel">
+            <div class="range-panel-head">
+              <div>
+                <h2 class="create-panel-title" data-i18n="setCrawlRange">设置抓取范围</h2>
+              </div>
+            </div>
+            <div class="range-grid">
+              <div class="create-field">
+                <label><span data-i18n="countryRegion">国家 / 地区</span> <span class="create-required">*</span></label>
+                <div class="range-country-picker" id="create-range-country-picker">
+                  <button class="range-country-select" id="create-range-country-trigger" type="button" aria-haspopup="listbox" aria-controls="create-range-country-dropdown" aria-expanded="false">
+                    <span class="range-country-chip-list" id="create-range-country-chip-list"></span>
+                    <span class="range-country-placeholder" id="create-range-country-placeholder" data-i18n="selectCrawlCountry">选择国家 / 地区</span>
+                    <span>⌄</span>
+                  </button>
+                  <div class="range-country-dropdown" id="create-range-country-dropdown" role="listbox" aria-label="国家 / 地区" data-i18n-attr="aria-label:countryRegion" hidden>
+                    {% for code,label in country_options %}
+                    {% set flag_iso = {'japan': 'jp', 'france': 'fr', 'germany': 'de', 'italy': 'it'}.get(code, code) %}
+                    <button class="range-country-option" type="button" role="option" tabindex="-1" data-country-code="{{ code }}" data-country-label="{{ label }}" aria-selected="false">
+                      <img loading="lazy" src="https://flagcdn.com/w40/{{ flag_iso }}.png" alt="">
+                      <span>{{ label }}</span>
+                    </button>
+                    {% endfor %}
+                  </div>
+                </div>
+              </div>
+              <div class="create-field">
+                <label><span data-i18n="timeRange">时间范围</span> <span class="create-required">*</span></label>
+                <div class="range-quick-row">
+                  <button class="range-chip-btn" type="button" data-range-chip data-range-days="1" data-i18n="last24Hours">最近24小时</button>
+                  <button class="range-chip-btn" type="button" data-range-chip data-range-days="3" data-i18n="last3Days">最近3天</button>
+                  <button class="range-chip-btn" type="button" data-range-chip data-range-days="7" data-i18n="last7Days">最近7天</button>
+                  <button class="range-chip-btn" type="button" data-range-chip data-range-days="30" data-i18n="last30Days">最近30天</button>
+                  <button class="range-chip-btn" type="button" data-range-chip data-range-days="60" data-i18n="last60Days">最近60天</button>
+                  <button class="range-chip-btn" type="button" data-range-chip data-range-days="90" data-i18n="last90Days">最近90天</button>
+                  <button class="range-chip-btn" type="button" data-range-chip data-range-days="180" data-i18n="last180Days">最近180天</button>
+                  <button class="range-chip-btn" type="button" data-range-chip data-range-days="360" data-i18n="last360Days">最近360天</button>
+                  <button class="range-chip-btn" type="button" data-range-chip data-range-custom="1" data-i18n="custom">自定义</button>
+                </div>
+              </div>
+              <div class="range-section-card" id="create-custom-range-panel">
+                <div class="range-section-head">
+                  <strong data-i18n="customTimeRange">自定义时间范围</strong>
+                </div>
+                <div class="range-date-grid">
+                  <div class="range-date-field">
+                    <div class="create-field-title" id="create-range-start-label" data-i18n="startDate">开始日期</div>
+                    <div class="range-date-wrap"><input class="range-date-input" id="create-range-start-date" type="text" value="" placeholder="YYYY-MM-DD" aria-labelledby="create-range-start-label"><button class="range-calendar-button" type="button" aria-label="选择开始日期"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"></rect><path d="M8 3v4"></path><path d="M16 3v4"></path><path d="M4 10h16"></path></svg></button></div>
+                  </div>
+                  <div class="range-date-field">
+                    <div class="create-field-title" id="create-range-end-label" data-i18n="endDate">结束日期</div>
+                    <div class="range-date-wrap"><input class="range-date-input" id="create-range-end-date" type="text" value="" placeholder="YYYY-MM-DD" aria-labelledby="create-range-end-label"><button class="range-calendar-button" type="button" aria-label="选择结束日期"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"></rect><path d="M8 3v4"></path><path d="M16 3v4"></path><path d="M4 10h16"></path></svg></button></div>
+                  </div>
+                </div>
+              </div>
+              <div class="create-field" id="create-paywall-mode-field" style="margin-top: 4px; margin-bottom: 6px;">
+                <label><span data-i18n="crawlMode">抓取模式</span> <span class="create-required">*</span></label>
+                <div class="range-quick-row" id="create-paywall-mode-row">
+                  <button class="range-chip-btn {% if news_form_state.paywall_mode != 'paywall_exclusive' %}is-active{% endif %}" type="button" data-paywall-mode-btn="standard" data-i18n="paywallModeStandard">标准全网</button>
+                  <button class="range-chip-btn {% if news_form_state.paywall_mode == 'paywall_exclusive' %}is-active{% endif %}" type="button" data-paywall-mode-btn="paywall_exclusive" style="font-weight: 600;" data-i18n="paywallModeExclusive">付费墙专读</button>
+                </div>
+                <div id="create-paywall-mode-hint" style="margin-top: 6px; color: #8b95a5; font-size: 12px;" hidden data-i18n="paywallModeJapanOnly">付费墙专读仅支持日本</div>
+              </div>
+              <div class="range-schedule-card is-disabled" id="range-schedule-card" data-unfinished-feature hidden>
+                <div class="range-schedule-head">
+                  <div class="range-schedule-title">
+                  <strong data-i18n="scheduleTaskOptional">定时任务（可选）（开发中）</strong>
+                    <button class="range-toggle" id="range-schedule-toggle" type="button" aria-label="定时任务（可选）（开发中）" aria-pressed="false" aria-disabled="true" disabled data-i18n-attr="aria-label:scheduleTaskOptional"></button>
+                  </div>
+                </div>
+                <div class="range-schedule-grid is-collapsed" id="range-schedule-grid" hidden>
+                  <label><span data-i18n="executionFrequency">执行频率</span>
+                    <div class="range-frequency-picker" id="range-frequency-picker">
+                      <button class="range-frequency-trigger" id="range-frequency-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" disabled>
+                        <span id="range-frequency-value" class="range-frequency-placeholder" data-i18n="selectExecutionFrequency">请选择执行频率</span>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"></path></svg>
+                      </button>
+                      <div class="range-frequency-dropdown" id="range-frequency-dropdown" role="listbox" aria-multiselectable="true" hidden>
+                        <button class="range-frequency-option" type="button" role="option" data-frequency-value="每周一" aria-selected="false" data-i18n="weeklyMonday">每周一</button>
+                        <button class="range-frequency-option" type="button" role="option" data-frequency-value="每周二" aria-selected="false" data-i18n="weeklyTuesday">每周二</button>
+                        <button class="range-frequency-option" type="button" role="option" data-frequency-value="每周三" aria-selected="false" data-i18n="weeklyWednesday">每周三</button>
+                        <button class="range-frequency-option" type="button" role="option" data-frequency-value="每周四" aria-selected="false" data-i18n="weeklyThursday">每周四</button>
+                        <button class="range-frequency-option" type="button" role="option" data-frequency-value="每周五" aria-selected="false" data-i18n="weeklyFriday">每周五</button>
+                        <button class="range-frequency-option" type="button" role="option" data-frequency-value="每周六" aria-selected="false" data-i18n="weeklySaturday">每周六</button>
+                        <button class="range-frequency-option" type="button" role="option" data-frequency-value="每周日" aria-selected="false" data-i18n="weeklySunday">每周日</button>
+                      </div>
+                    </div>
+                  </label>
+                  <label><span data-i18n="executionTime">执行时间</span>
+                    <input class="range-time-input" id="range-time-input" type="text" placeholder="请输入执行时间，例如 09:00" disabled data-i18n-attr="placeholder:executionTimePlaceholder">
+                    <div class="range-time-feedback" id="range-time-feedback" aria-live="polite"></div>
+                  </label>
+                  <label><span data-i18n="inputEmail">输入邮箱</span>
+                    <input class="range-time-input" id="range-email-input" type="email" placeholder="请填写邮箱，任务执行完成后将通过邮件通知您" disabled data-i18n-attr="placeholder:scheduleEmailPlaceholder">
+                  </label>
+                </div>
+              </div>
+              <div class="create-form-actions">
+                <div class="range-ai-tools" aria-label="AI 模型测试">
+                  <label class="range-ai-select-wrap" for="create-ai-model-select">
+                    <span class="range-ai-label"><span data-i18n="aiModelSelect">AI 模型选择</span><span class="create-required">*</span></span>
+                    <div class="range-ai-picker" id="create-ai-model-picker">
+                      <button class="range-ai-trigger" id="create-ai-model-trigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+                        <span id="create-ai-model-value" data-i18n="selectAiModelPlaceholder">请选择AI模型</span>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"></path></svg>
+                      </button>
+                      <div class="range-ai-dropdown" id="create-ai-model-dropdown" role="listbox" hidden>
+                        <button class="range-ai-option is-selected" type="button" role="option" data-model-value="" data-provider="" data-api-url="" aria-selected="true" data-i18n="selectAiModelPlaceholder">请选择AI模型</button>
+                        <button class="range-ai-option" type="button" role="option" data-model-value="gpt-5.4-mini" data-provider="azure" data-api-url="https://artus2openai.openai.azure.com/openai/deployments/gpt-5.4-mini-4d5f5b25d908-gloria/chat/completions?api-version=2025-04-01-preview" aria-selected="false">GPT-5.4 mini + GPT-5.5</button>
+                        <button class="range-ai-option" type="button" role="option" data-model-value="gemini-3.5-flash" data-provider="gemini" data-api-url="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions" aria-selected="false">Gemini 3.5 Flash + 3.1 Pro</button>
+                        <button class="range-ai-option" type="button" role="option" data-model-value="deepseek-v4-flash" data-provider="deepseek" data-api-url="https://api.deepseek.com/chat/completions" aria-selected="false">DeepSeek V4 Flash</button>
+                        <button class="range-ai-option" type="button" role="option" data-model-value="custom-model" data-provider="custom" data-api-url="" aria-selected="false" data-i18n="customModel">自定义模型</button>
+                      </div>
+                      <select class="range-ai-select" id="create-ai-model-select" hidden aria-hidden="true" tabindex="-1">
+                        <option value="" data-i18n="selectAiModelPlaceholder">请选择AI模型</option>
+                        <option value="gpt-5.4-mini" data-provider="azure" data-api-url="https://artus2openai.openai.azure.com/openai/deployments/gpt-5.4-mini-4d5f5b25d908-gloria/chat/completions?api-version=2025-04-01-preview">GPT-5.4 mini + GPT-5.5</option>
+                        <option value="gemini-3.5-flash" data-provider="gemini" data-api-url="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions">Gemini 3.5 Flash + 3.1 Pro</option>
+                        <option value="deepseek-v4-flash" data-provider="deepseek" data-api-url="https://api.deepseek.com/chat/completions">DeepSeek V4 Flash</option>
+                        <option value="custom-model" data-provider="custom" data-api-url="" data-i18n="customModel">自定义模型</option>
+                      </select>
+                    </div>
+                  </label>
+                  <div class="range-ai-test-row">
+                    <span class="range-ai-result" id="create-ai-test-result" aria-live="polite" data-i18n="notTested">未测试</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <aside class="create-panel create-summary">
+            <div>
+              <h2 class="create-panel-title" data-i18n="taskSummary">任务摘要</h2>
+              <div class="range-preview-list">
+                <div class="range-preview-item">
+                  <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3c2.4 2.6 3.6 5.6 3.6 9s-1.2 6.4-3.6 9c-2.4-2.6-3.6-5.6-3.6-9S9.6 5.6 12 3z"></path></svg>
+                  <div><strong data-i18n="countryRegion">国家 / 地区</strong><div class="range-preview-value" data-create-country-preview="label" data-i18n="pleaseSelectCountryRegionCompact">请先选择国家/地区</div></div>
+                </div>
+                <div class="range-preview-item">
+                  <svg viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="13" rx="2"></rect><path d="M8 4v4"></path><path d="M16 4v4"></path><path d="M5 10h14"></path></svg>
+                  <div><strong data-i18n="timeRange">时间范围</strong><div class="range-preview-value is-placeholder" data-create-range-preview="value" data-i18n="pleaseSelectTimeRange">请先选择时间范围</div><div class="task-muted" data-create-range-preview="note" hidden></div></div>
+                </div>
+                <div class="range-preview-item">
+                  <svg viewBox="0 0 24 24"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
+                  <div><strong data-i18n="language">语言</strong><div class="range-preview-value is-placeholder" data-create-language-preview data-i18n="pleaseSelectCountryRegionCompact">请先选择国家/地区</div></div>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+        <div class="create-main platform-main create-inline-platform-main" id="user-create-brand-section">
+          <div class="platform-left-stack">
+          <div class="create-panel platform-selection-panel">
+            <h2 class="create-panel-title" data-i18n="brandMetricMapping">品牌与指标映射</h2>
+            <div class="brand-preset-field">
+              <div class="create-field-title"><span data-i18n="selectPreset">选择预设</span> <span class="create-required">*</span></div>
+              <div class="brand-preset-picker" id="brand-preset-picker">
+                <button class="brand-preset-trigger" id="brand-preset-trigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="brand-preset-trigger-left">
+                    <span class="brand-preset-trigger-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3a14 14 0 0 1 0 18"></path></svg></span>
+                    <span id="brand-preset-trigger-label" data-i18n="selectPresetConfig">选择预设配置</span>
+                  </span>
+                  <span class="brand-preset-caret" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"></path></svg></span>
+                </button>
+                <div class="brand-preset-dropdown" id="brand-preset-dropdown" role="listbox" hidden>
+                  <button class="brand-preset-option is-selected" type="button" role="option" data-preset-value="ecommerce_nps" aria-selected="true">
+                    <span class="brand-preset-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 8h12l-1 11H7L6 8Z"></path><path d="M9 8a3 3 0 0 1 6 0"></path></svg></span>
+                    <span><span class="brand-preset-option-title"><span data-i18n="presetEcommerceNps">电商NPS（默认）</span></span></span>
+                  </button>
+                  <button class="brand-preset-option" type="button" role="option" data-preset-value="ecommerce_bht" aria-selected="false">
+                    <span class="brand-preset-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m20 7-8.5 8.5-4-4L3 16"></path><path d="M15 7h5v5"></path></svg></span>
+                    <span><span class="brand-preset-option-title"><span data-i18n="presetEcommerceBht">电商BHT</span></span></span>
+                  </button>
+                  <button class="brand-preset-option" type="button" role="option" data-preset-value="worldfirst" aria-selected="false">
+                    <span class="brand-preset-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.3l6-.8L12 3Z"></path></svg></span>
+                    <span><span class="brand-preset-option-title"><span data-i18n="presetWorldFirst">WorldFirst</span></span></span>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="create-form">
+              <div class="create-field">
+                <div class="create-field-title"><span data-i18n="defaultBrand">默认品牌</span> <span class="create-required">*</span></div>
+                <div class="create-panel-sub" data-i18n="multiSelectHint">至少选 1 个平台。</div>
+                <div class="platform-grid" id="create-platform-grid">
+                  <div class="platform-empty" data-i18n="selectCountryPreviousStep">请先在上一步选择国家 / 地区</div>
+                </div>
+              </div>
+            </div>
+            <div class="platform-section-divider" aria-hidden="true"></div>
+            <div class="platform-brand-modules">
+            <section class="platform-brand-card platform-brand-combined">
+              <div class="platform-brand-add-zone">
+              <h3 data-i18n="addBrandOptional">添加品牌（可选）</h3>
+              <div class="brand-add-form">
+                <label><span class="brand-label-title"><span data-i18n="brandName">品牌名称</span></span>
+                  <textarea id="create-brand-name-input" rows="3" placeholder="每行一个新品牌，例如&#10;Mercari&#10;Yahoo! Shopping" data-i18n-attr="placeholder:brandTextareaPlaceholder"></textarea>
+                </label>
+                <div class="brand-add-actions">
+                  <button class="brand-add-primary" id="create-brand-add-button" type="button" data-i18n="addBrand">＋ 添加品牌</button>
+                  <button class="brand-reset-btn" id="create-brand-reset-button" type="button" data-i18n="reset">重置</button>
+                </div>
+                <div class="brand-status-bar is-neutral" id="user-brand-feedback" role="status" aria-live="polite"></div>
+              </div>
+              </div>
+              <div class="platform-brand-divider" aria-hidden="true"></div>
+              <div class="platform-brand-list-zone">
+              <div class="brand-list-head">
+                <div class="brand-list-title">
+                  <h3 data-i18n="newBrand">新增品牌</h3>
+                </div>
+            </div>
+              <div class="brand-card-grid" id="create-added-brand-grid">
+                <div class="platform-empty">
+                  <div class="empty-brand-state">
+                    <span class="empty-brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M6 8h12l-1 10H7L6 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/><path d="M9 13h6"/></svg></span>
+                    <span class="empty-brand-title" data-i18n="noAddedBrand">暂无新增品牌</span>
+                  </div>
+                </div>
+              </div>
+              </div>
+            </section>
+            </div>
+            <div id="create-mapping-slot" class="create-mapping-slot"></div>
+          </div>
+          </div>
+          <aside class="create-panel create-summary">
+            <div>
+              <h2 class="create-panel-title" data-i18n="taskSummary">任务摘要</h2>
+              <div class="range-preview-list">
+                <div class="range-preview-item">
+                  <svg viewBox="0 0 24 24"><path d="M7 3h10v18H7z"></path><path d="M10 8h4"></path></svg>
+                  <div><strong data-i18n="taskName">任务名称</strong><div class="range-preview-value" data-create-task-name-preview>{{ news_form_state.task_name or '请先填写任务名称' }}</div></div>
+                </div>
+                <div class="range-preview-item">
+                  <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3c2.4 2.6 3.6 5.6 3.6 9s-1.2 6.4-3.6 9c-2.4-2.6-3.6-5.6-3.6-9S9.6 5.6 12 3z"></path></svg>
+                  <div><strong data-i18n="monitorCountryRegion">监测国家 / 地区</strong><div class="range-preview-value" data-create-country-preview="with-code">请先选择国家 / 地区</div></div>
+                </div>
+                <div class="range-preview-item">
+                  <svg viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="13" rx="2"></rect><path d="M8 4v4"></path><path d="M16 4v4"></path></svg>
+                  <div><strong data-i18n="timeRange">时间范围</strong><div class="range-preview-value is-placeholder" data-create-range-preview="value">请先选择时间范围</div><div class="task-muted" data-create-range-preview="note" hidden></div></div>
+                </div>
+                <div class="range-preview-item">
+                  <svg viewBox="0 0 24 24"><path d="M12 3v18"></path><path d="M8 7h8"></path></svg>
+                  <div><strong data-i18n="language">语言</strong><div class="range-preview-value is-placeholder" data-create-language-preview>请先选择国家 / 地区</div></div>
+                </div>
+                <div class="range-preview-item">
+                  <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"></circle><path d="M12 7v5l3 2"></path></svg>
+                  <div><strong data-i18n="projectRequirements">项目要求</strong><div class="range-preview-value is-placeholder" data-i18n="scheduleNotSet">未设置定时任务</div></div>
+                </div>
+              </div>
+              <div class="platform-summary-box">
+                <div class="platform-summary-title" data-i18n="defaultBrandCount">默认品牌 4 个</div>
+                <div class="platform-selected-icons"><span class="platform-logo tiktok">T</span><span class="platform-logo mercado">M</span><span class="platform-logo shopee">S</span><span class="platform-logo amazon">a</span></div>
+              </div>
+              <div class="platform-summary-box">
+                <div class="platform-summary-title" data-i18n="mappingIndicators">映射指标</div>
+                <div class="platform-selected-tags">
+                  <span class="platform-tag" data-i18n="primaryIndicatorsCount">一级指标 9 项</span>
+                  <span class="platform-tag" data-i18n="secondaryIndicatorsCount">二级指标 41 项</span>
+                </div>
+                <div class="platform-brand-card-sub" style="margin-top:12px;color:#56aaff" data-create-mapping-preview data-i18n="mappingNotConfigured">暂无映射配置</div>
+              </div>
+            </div>
+          </aside>
+        </div>
+        <details class="mapping-preview">
+          <summary aria-label="展开指标映射配置"></summary>
+          <div class="mapping-preview-inner">
+            <div class="mapping-preview-grid">
+              <div class="mapping-mini-panel">
+                <div class="mapping-mini-head">
+                  <div>
+                    <div class="mapping-mini-title">指标映射 <span>列表</span></div>
+                  </div>
+                  <button class="mapping-mini-btn" type="button">＋ 新增一级指标</button>
+                </div>
+                <div class="mapping-level-list">
+                  <div class="mapping-level-item is-active"><span>Product quality 产品质量</span><span class="mapping-level-count">3</span><span class="mapping-level-action">＋</span><span class="mapping-trash">×</span></div>
+                  <div class="mapping-level-item"><span>Seller quality 卖家质量</span><span class="mapping-level-count">2</span><span class="mapping-level-action">＋</span><span class="mapping-trash">×</span></div>
+                  <div class="mapping-level-item"><span>Product variety 商品丰富度</span><span class="mapping-level-count">6</span><span class="mapping-level-action">＋</span><span class="mapping-trash">×</span></div>
+                  <div class="mapping-level-item"><span>Price 价格</span><span class="mapping-level-count">7</span><span class="mapping-level-action">＋</span><span class="mapping-trash">×</span></div>
+                  <div class="mapping-level-item"><span>Product feature 产品特性</span><span class="mapping-level-count">8</span><span class="mapping-level-action">＋</span><span class="mapping-trash">×</span></div>
+                  <div class="mapping-level-item"><span>Logistics & Shipping 物流配送</span><span class="mapping-level-count">4</span><span class="mapping-level-action">＋</span><span class="mapping-trash">×</span></div>
+                  <div class="mapping-level-item"><span>Customer service 客户服务</span><span class="mapping-level-count">6</span><span class="mapping-level-action">＋</span><span class="mapping-trash">×</span></div>
+                  <div class="mapping-level-item"><span>Marketing & Promotion 营销促销</span><span class="mapping-level-count">5</span><span class="mapping-level-action">＋</span><span class="mapping-trash">×</span></div>
+                  <div class="mapping-level-item"><span>Others 其他</span><span class="mapping-level-count">5</span><span class="mapping-level-action">＋</span><span class="mapping-trash">×</span></div>
+                </div>
+                <div class="mapping-mini-sub" style="margin-top:18px">＋ 添加一级指标</div>
+              </div>
+              <div class="mapping-mini-panel">
+                <div class="mapping-mini-head">
+                  <div>
+                    <div class="mapping-mini-title">二级指标 <span>Product quality</span></div>
+                  </div>
+                </div>
+                <div class="create-footer-actions">
+                  <button class="mapping-mini-btn" type="button">＋ 新增二级指标</button>
+                  <button class="mapping-mini-btn" type="button">↕ 批量调整顺序</button>
+                </div>
+                <table class="mapping-table">
+                  <thead><tr><th>英文指标</th><th>中文说明</th><th>操作</th></tr></thead>
+                  <tbody>
+                    <tr><td>Products on <span class="mapping-highlight">[Platform]</span> are of good quality</td><td>平台商品质量良好</td><td>编辑 <span class="mapping-trash">×</span></td></tr>
+                    <tr><td>Branded products sold on <span class="mapping-highlight">[Platform]</span> are authentic</td><td>平台销售的品牌商品真实可靠</td><td>编辑 <span class="mapping-trash">×</span></td></tr>
+                    <tr><td>The product quality is always consistent with their description on <span class="mapping-highlight">[Platform]</span></td><td>商品质量与描述保持一致</td><td>编辑 <span class="mapping-trash">×</span></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="mapping-mini-panel">
+                <div class="mapping-mini-title">新增 / 编辑指标</div>
+                <div class="mapping-form-grid">
+                  <div class="mapping-mini-sub">指标类型</div>
+                  <div class="mapping-radio-row"><span>一级指标</span><span>二级指标</span></div>
+                  <label>所属一级指标 *
+                    <select><option>Product quality 产品质量</option></select>
+                  </label>
+                  <label>指标名称 *
+                    <input type="text" placeholder="请输入指标名称">
+                  </label>
+                  <label style="display:flex;gap:9px;align-items:center;grid-template-columns:auto 1fr"><input type="checkbox" style="width:auto">设为 Key 指标</label>
+                  <label>英文表达
+                    <textarea placeholder="请输入英文指标表达，用于 AI 识别"></textarea>
+                  </label>
+                  <label>中文说明
+                    <textarea placeholder="请输入中文说明"></textarea>
+                  </label>
+                  <div class="mapping-form-actions">
+                    <button class="create-ghost-btn" type="button">取消</button>
+                    <button class="btn create-next-btn" type="button">保存</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+        <div class="create-main confirm-main create-inline-confirm-main" id="user-create-confirm-section">
+          <div>
+            <div class="create-panel">
+              <h2 class="create-panel-title" data-i18n="confirmCreateTask">确认并创建任务</h2>
+              <div class="confirm-list">
+                <div class="confirm-card">
+                  <div class="confirm-card-head">
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"></circle><circle cx="12" cy="12" r="2.5"></circle><path d="M12 2v3"></path><path d="M12 19v3"></path><path d="M2 12h3"></path><path d="M19 12h3"></path></svg>
+                    <span data-i18n="crawlRange">抓取范围</span>
+                  </div>
+                  <div class="confirm-detail">
+                    <div class="confirm-detail-row"><span data-i18n="selectedTaskName">任务名称：</span><span data-create-task-name-preview>{{ news_form_state.task_name or '请先填写任务名称' }}</span></div>
+                    <div class="confirm-detail-row"><span data-i18n="selectedCountryRegion">国家 / 地区：</span><span data-create-country-preview="label">请先选择国家 / 地区</span></div>
+                    <div class="confirm-detail-row"><span data-i18n="selectedTimeRange">时间范围：</span><span class="is-placeholder" data-create-range-preview="inline">请先选择时间范围</span></div>
+                    <div class="confirm-detail-row"><span data-i18n="selectedLanguage">语言：</span><span class="is-placeholder" data-create-language-preview>请先选择国家 / 地区</span></div>
+                    <div class="confirm-detail-row"><span data-i18n="crawlModeColon">抓取模式：</span><span data-create-mode-preview data-i18n="{{ 'paywallModeExclusive' if news_form_state.paywall_mode == 'paywall_exclusive' else 'paywallModeStandard' }}">{{ '付费墙专读' if news_form_state.paywall_mode == 'paywall_exclusive' else '标准全网' }}</span></div>
+                  </div>
+                  <button class="confirm-edit-btn js-user-nav" type="button" data-target="user-create-range-section"><svg viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg><span data-i18n="edit">编辑</span></button>
+                </div>
+                <div class="confirm-card">
+                  <div class="confirm-card-head">
+                    <svg viewBox="0 0 24 24"><path d="M5.5 6.5h7.8l5.2 5.2-6.8 6.8-5.2-5.2z"></path><path d="M9 9h.01"></path></svg>
+                    <span data-i18n="brandMetricMapping">品牌与指标映射</span>
+                  </div>
+                  <div class="confirm-detail">
+                    <div class="confirm-detail-row"><span data-i18n="selectedBrand">已选品牌：</span><span class="is-placeholder" data-create-selected-brand-preview data-i18n="pleaseSelectBrand">请先选择品牌</span></div>
+                    <div class="confirm-detail-row"><span data-i18n="addedBrand">新增品牌：</span><span class="is-placeholder" data-create-added-brand-preview data-i18n="pleaseAddBrand">未添加（可选）</span></div>
+                    <div class="confirm-detail-row"><span data-i18n="mappingIndicatorsColon">映射指标：</span><span class="is-placeholder" data-create-mapping-preview data-i18n="mappingNotConfigured">暂无映射配置</span></div>
+                  </div>
+                  <button class="confirm-edit-btn js-user-nav" type="button" data-target="user-create-brand-section"><svg viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg><span data-i18n="edit">编辑</span></button>
+                </div>
+              </div>
+              <section class="confirm-card model-api-card" id="user-api-config-details">
+                <div class="confirm-card-head">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 7v6c0 4.2-3.2 6.8-8 8-4.8-1.2-8-3.8-8-8V7z"></path><path d="m9 12 2 2 4-5"></path></svg>
+                  <span data-i18n="aiModelSelect">AI 模型选择</span>
+                </div>
+                <div class="confirm-detail create-api-summary" id="user-api-summary">
+                  <div class="confirm-detail-row">
+                    <span data-i18n="selectedModel">已选模型：</span>
+                    <span>{{ news_filter_model_display_name if news_filter_state.survey_api_model else '请先配置模型' }}</span>
+                  </div>
+                  <div class="confirm-detail-row">
+                    <span data-i18n="testResult">测试结果：</span>
+                    {% if ai_configured %}
+                    <span data-i18n="testPassed">已通过</span>
+                    {% else %}
+                    <span data-i18n="waitingForTest">等待测试</span>
+                    {% endif %}
+                  </div>
+                </div>
+                <button class="confirm-edit-btn js-user-nav" type="button" data-target="user-results-section"><svg viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg><span data-i18n="edit">编辑</span></button>
+              </section>
+              <div class="confirm-notification-card" data-unfinished-feature hidden>
+                <div class="confirm-notification-copy">
+                  <strong data-i18n="emailNotificationManagement">邮箱通知管理（开发中）</strong>
+                  <div class="confirm-notification-controls" id="email-notification-recipient-controls">
+                    <div class="confirm-email-recipient-toggle" role="group" aria-label="邮件通知收件人" data-mode="schedule" data-i18n-attr="aria-label:emailNotificationRecipient">
+                      <button class="is-active" type="button" data-email-recipient-mode="schedule" aria-pressed="true" data-i18n="useScheduleEmail">使用定时任务邮箱</button>
+                      <button type="button" data-email-recipient-mode="account" aria-pressed="false" data-i18n="useRegisteredEmail">使用用户注册邮箱</button>
+                      <button type="button" data-email-recipient-mode="custom" aria-pressed="false" data-i18n="useNewEmail">使用新邮箱</button>
+                    </div>
+                    <input class="confirm-notification-email is-hidden" id="email-notify-custom-email" type="email" placeholder="填写新的通知邮箱" disabled data-i18n-attr="placeholder:newNotificationEmailPlaceholder">
+                  </div>
+                </div>
+                <div class="confirm-notification-toggle-wrap">
+                  <span id="create-email-notification-status" data-i18n="emailNotificationOff">已关闭</span>
+                  <button class="range-toggle" id="create-email-notification-toggle" type="button" aria-pressed="false" aria-disabled="true" aria-label="邮箱通知管理（开发中）" disabled data-i18n-attr="aria-label:emailNotificationManagement"></button>
+                </div>
+              </div>
+              <div class="confirm-info-tip is-danger" id="create-ai-test-warning">
+                <span class="confirm-info-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 11v5.5"></path><path d="M12 7.6v.1"></path></svg></span>
+                <div>
+                  <strong data-i18n="attention">注意！</strong>
+                  <span data-i18n="aiTestWarningLead">API 测试通过后才能创建任务。</span>
+                  <span data-i18n="aiTestWarningIntro">多次失败时，请联系管理员。</span>
+                  <ul>
+                    <li><b data-i18n="aiTestWarningNetworkTitle">网络连接异常</b><span data-i18n="aiTestWarningNetworkText">检查网络能否连接模型服务，再测试。</span></li>
+                    <li><b data-i18n="aiTestWarningKeyTitle">API Key 失效或额度不足</b><span data-i18n="aiTestWarningKeyText">检查 Key 状态和剩余额度。</span></li>
+                    <li><b data-i18n="aiTestWarningServiceTitle">网站或接口临时异常</b><span data-i18n="aiTestWarningServiceText">稍后多试几次，仍不行可刷新或重启网站。</span></li>
+                  </ul>
+                </div>
+              </div>
+              <div class="muted" id="user-run-estimate" style="text-align:right"></div>
+              <div class="confirm-actions">
+                <div class="create-footer-actions">
+                  <button class="btn create-next-btn confirm-create-btn js-user-nav" type="button" data-target="user-create-running-section" data-i18n="createAndStart">创建并开始抓取 ›</button>
+                </div>
+              </div>
+            </div>
+            <div class="confirm-save-state">
+              <span class="confirm-save-icon"><svg viewBox="0 0 24 24"><path d="m6 12.5 4 4L18 8"></path></svg></span>
+              <div><span id="draft-autosave-status">草稿会自动保存</span><span id="draft-autosave-time"></span></div>
+            </div>
+          </div>
+          <aside class="create-panel create-summary">
+            <div>
+              <h2 class="create-panel-title" data-i18n="taskSummary">任务摘要</h2>
+              <div class="range-preview-list">
+                <div class="range-preview-item"><svg viewBox="0 0 24 24"><path d="M7 3h10v18H7z"></path></svg><div><strong data-i18n="taskName">任务名称</strong><div class="range-preview-value" data-create-task-name-preview>{{ news_form_state.task_name or '请先填写任务名称' }}</div></div></div>
+                <div class="range-preview-item"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3c2.4 2.6 3.6 5.6 3.6 9s-1.2 6.4-3.6 9c-2.4-2.6-3.6-5.6-3.6-9S9.6 5.6 12 3z"></path></svg><div><strong data-i18n="monitorCountryRegion">监测国家 / 地区</strong><div class="range-preview-value" data-create-country-preview="label">请先选择国家 / 地区</div></div></div>
+                <div class="range-preview-item"><svg viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="13" rx="2"></rect></svg><div><strong data-i18n="timeRange">时间范围</strong><div class="range-preview-value is-placeholder" data-create-range-preview="value">请先选择时间范围</div><div class="task-muted" data-create-range-preview="note" hidden></div></div></div>
+                <div class="range-preview-item"><svg viewBox="0 0 24 24"><path d="M12 3v18"></path><path d="M8 7h8"></path></svg><div><strong data-i18n="language">语言</strong><div class="range-preview-value is-placeholder" data-create-language-preview>请先选择国家 / 地区</div></div></div>
+                <div class="range-preview-item"><svg viewBox="0 0 24 24"><path d="M6 4h12v16H6z"></path></svg><div><strong data-i18n="brandMetricMapping">品牌与指标映射</strong><div class="range-preview-value" data-i18n="defaultMappingSummary">默认 5 个一级指标，8 个二级指标</div></div></div>
+                <div class="range-preview-item"><svg viewBox="0 0 24 24"><path d="M7 4h10v16H7z"></path></svg><div><strong data-i18n="projectRequirements">项目要求</strong><div class="range-preview-value is-placeholder" data-i18n="scheduleNotSet">未设置定时任务</div></div></div>
+                <div class="range-preview-item"><svg viewBox="0 0 24 24"><path d="M7 4h10v16H7z"></path></svg><div><strong data-i18n="outputFormat">输出格式</strong><div class="range-preview-value">Excel（.xlsx）</div></div></div>
+              </div>
+              <div class="confirm-pass-box">
+                <span>✓</span>
+                <div><strong data-i18n="configCheckPassed">配置检查通过</strong></div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section class="card user-module create-task-page {{ 'is-active' if has_initial_task_detail else '' }}" id="user-create-running-section" data-user-module{% if not has_initial_task_detail %} hidden{% endif %}>
+      <div class="create-shell">
+        <button class="create-back js-user-nav" type="button" data-target="user-home-section" data-i18n="backToTaskManagement">← 返回任务管理</button>
+        <div class="create-heading">
+          <h1 id="running-page-title" data-i18n="taskRunningTitle">任务运行中</h1>
+        </div>
+        <div class="create-main running-main">
+          <div>
+            <div class="create-panel running-panel">
+              <div class="running-hero">
+                <div class="running-rocket" id="running-status-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M5 19c1.2-3.6 3-6.4 5.5-8.9C13.7 6.9 17.1 5.2 21 4c-1.2 3.9-2.9 7.3-6.1 10.5C12.4 17 9.6 18.8 6 20z"></path><path d="M9 15 5 19"></path><path d="M14 10l-4 4"></path><path d="M15.5 8.5h.01"></path></svg>
+                </div>
+                <div>
+                  <h2 class="running-title" id="running-title"><span data-i18n="runningStartingTitle">任务已创建，正在启动抓取任务</span><span class="running-title-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></h2>
+                  <div class="running-meta">
+                    <div><span data-i18n="estimatedTime">预估时间：</span> <span id="running-task-id" data-i18n="waitingEstimate">等待估算</span></div>
+                    <div><span data-i18n="startTime">开始时间：</span> <span id="running-start-time" data-i18n="waitingStart">等待开始</span></div>
+                  </div>
+                </div>
+              </div>
+              <div class="running-ai-summary" aria-label="AI 任务运行摘要">
+                <div class="running-ai-summary-item">
+                  <span class="running-ai-summary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"></circle><path d="M12 8v4l3 2"></path></svg></span>
+                  <span><span class="running-ai-summary-label">执行时间</span><span class="running-ai-summary-value" id="running-ai-elapsed">00:00</span></span>
+                </div>
+                <div class="running-ai-summary-item">
+                  <span class="running-ai-summary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 20 7v6c0 4.2-3.2 6.8-8 8-4.8-1.2-8-3.8-8-8V7z"></path><path d="m9 12 2 2 4-5"></path></svg></span>
+                  <span><span class="running-ai-summary-label">AI模型</span><span class="running-ai-summary-value" id="running-ai-model">-</span></span>
+                </div>
+                <div class="running-ai-summary-item">
+                  <span class="running-ai-summary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16"></path><path d="M7 4v16"></path><path d="M17 4v16"></path><path d="M4 17h16"></path></svg></span>
+                  <span title="Token 表示 AI 模型处理任务时消耗的计算单位，本次消耗量取决于新闻数量、文本长度以及模型处理复杂度。"><span class="running-ai-summary-label">Token消耗</span><span class="running-ai-summary-value is-token" id="running-ai-token-total">0 Tokens</span><span class="running-ai-token-breakdown" id="running-ai-token-breakdown" aria-hidden="true"></span></span>
+                </div>
+              </div>
+              <div class="running-bar-row">
+                <div class="running-bar"><span id="running-progress-fill"></span></div>
+                <div class="running-percent" id="running-progress-percent">0.00%</div>
+              </div>
+              <h3 class="running-section-title" data-i18n="crawlProgress">抓取进度</h3>
+              <div class="running-progress-list">
+                <div class="running-progress-item" data-running-step="discover">
+                  <div class="running-progress-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"></circle><path d="M12 8v4l3 2"></path></svg></div>
+                  <div class="running-progress-copy"><strong data-i18n="discoverNewsSources">发现新闻源</strong></div>
+                  <div class="running-progress-state"><span data-i18n="waiting">等待中</span> <span class="running-progress-mark" aria-hidden="true"></span></div>
+                </div>
+                <div class="running-progress-item" data-running-step="fetch">
+                  <div class="running-progress-icon"><svg viewBox="0 0 24 24"><path d="M7 4h10v16H7z"></path><path d="M9.5 9h5"></path><path d="M9.5 13h5"></path></svg></div>
+                  <div class="running-progress-copy"><strong data-i18n="fetchNewsContent">抓取新闻内容</strong></div>
+                  <div class="running-progress-state"><span data-i18n="waiting">等待中</span> <span class="running-progress-mark" aria-hidden="true"></span></div>
+                </div>
+                <div class="running-progress-item" data-running-step="filter">
+                  <div class="running-progress-icon"><svg viewBox="0 0 24 24"><path d="M5 7h14"></path><path d="M8 12h8"></path><path d="M10 17h4"></path></svg></div>
+                  <div class="running-progress-copy"><strong data-i18n="dedupeAndFilter">内容去重与过滤</strong></div>
+                  <div class="running-progress-state"><span data-i18n="waiting">等待中</span> <span class="running-progress-mark" aria-hidden="true"></span></div>
+                </div>
+                <div class="running-progress-item" data-running-step="save">
+                  <div class="running-progress-icon"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="14" rx="2"></rect><path d="M9 9h6"></path><path d="M9 13h6"></path></svg></div>
+                  <div class="running-progress-copy"><strong data-i18n="organizeAndSave">数据整理与保存</strong></div>
+                  <div class="running-progress-state"><span data-i18n="waiting">等待中</span> <span class="running-progress-mark" aria-hidden="true"></span></div>
+                </div>
+              </div>
+              <div class="running-tip" data-running-guidance>
+                <span>⊕</span>
+                <div><strong data-i18n="tip">提示</strong><span id="running-page-tip" data-i18n="runningTipText">可返回任务列表，抓取会继续。</span></div>
+              </div>
+              <div class="running-failure" id="running-failure" hidden>
+                <strong data-i18n="failureReason">失败原因</strong>
+                <p class="running-failure-reason" id="running-failure-reason"></p>
+                <p class="running-failure-note" id="running-failure-rebuild-note" data-i18n="rebuildExportsNote" hidden>新闻已抓取。可直接重新生成结果文件。</p>
+                <p class="running-failure-note" id="running-failure-rebuild-status" hidden></p>
+                <div class="running-failure-actions">
+                  <button class="btn create-next-btn" type="button" id="running-rebuild-exports" data-i18n="rebuildExports" hidden>重新生成结果文件</button>
+                  <button class="running-back-btn" type="button" id="running-copy-failed-task" data-i18n="copyTaskToRetry">复制任务重新创建</button>
+                </div>
+              </div>
+              <div class="running-action-row">
+                <button class="running-back-btn js-user-nav" type="button" data-target="user-home-section" data-i18n="backToTaskManagement">返回任务管理</button>
+                <button class="btn create-next-btn" type="button" data-running-action="briefing" data-i18n="downloadBriefing" disabled>下载资讯表</button>
+                <button class="btn create-next-btn" type="button" data-running-action="summary" data-i18n="downloadNewsSummary" disabled>下载新闻总结</button>
+              </div>
+            </div>
+          </div>
+          <aside class="create-panel create-summary">
+            <div>
+              <h2 class="create-panel-title" data-i18n="taskSummary">任务摘要</h2>
+              <div class="range-preview-list">
+                <div class="range-preview-item"><svg viewBox="0 0 24 24"><path d="M7 3h10v18H7z"></path></svg><div><strong data-i18n="taskName">任务名称</strong><div class="range-preview-value" data-create-task-name-preview>{{ news_form_state.task_name or '请先填写任务名称' }}</div></div></div>
+                <div class="range-preview-item"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3c2.4 2.6 3.6 5.6 3.6 9s-1.2 6.4-3.6 9c-2.4-2.6-3.6-5.6-3.6-9S9.6 5.6 12 3z"></path></svg><div><strong data-i18n="monitorCountryRegion">监测国家 / 地区</strong><div class="range-preview-value" data-create-country-preview="label">请先选择国家 / 地区</div></div></div>
+                <div class="range-preview-item"><svg viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="13" rx="2"></rect></svg><div><strong data-i18n="timeRange">时间范围</strong><div class="range-preview-value is-placeholder" data-create-range-preview="value">请先选择时间范围</div><div class="task-muted" data-create-range-preview="note" hidden></div></div></div>
+                <div class="range-preview-item"><svg viewBox="0 0 24 24"><path d="M12 3v18"></path><path d="M8 7h8"></path></svg><div><strong data-i18n="language">语言</strong><div class="range-preview-value is-placeholder" data-create-language-preview>请先选择国家 / 地区</div></div></div>
+                <div class="range-preview-item"><svg viewBox="0 0 24 24"><path d="M6 4h12v16H6z"></path></svg><div><strong data-i18n="brandMetricMapping">品牌与指标映射</strong><div class="range-preview-value" data-i18n="defaultMappingSummary">默认 5 个一级指标，8 个二级指标</div></div></div>
+                <div class="range-preview-item"><svg viewBox="0 0 24 24"><path d="M7 4h10v16H7z"></path></svg><div><strong data-i18n="projectRequirements">项目要求</strong><div class="range-preview-value is-placeholder" data-i18n="scheduleNotSet">未设置定时任务</div></div></div>
+                <div class="range-preview-item"><svg viewBox="0 0 24 24"><path d="M7 4h10v16H7z"></path></svg><div><strong data-i18n="outputFormat">输出格式</strong><div class="range-preview-value">Excel（.xlsx）</div></div></div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section class="card user-module" id="user-range-section" data-user-module hidden>
+      <h2>1. 选择新闻范围</h2>
+      <form id="user-crawl-form">
+        <div class="range-layout">
+        <div class="range-field-panel">
+        <div class="user-form-grid range-field-grid">
+          <label>国家
+            <select name="country_code" id="user-country-select">
+              {% for code,label in country_options %}
+              <option value="{{ code }}" {% if code == selected_country_code %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>抓取模式
+            <select name="paywall_mode" id="user-paywall-mode">
+              <option value="standard" {% if news_form_state.paywall_mode != 'paywall_exclusive' %}selected{% endif %}>标准全网模式</option>
+              <option value="paywall_exclusive" {% if news_form_state.paywall_mode == 'paywall_exclusive' %}selected{% endif %}>付费墙专读</option>
+            </select>
+          </label>
+          <label>时间类型
+            <select name="date_mode" id="user-date-mode">
+              <option value="days" {% if news_form_state.date_mode == 'days' %}selected{% endif %}>最近 N 天</option>
+              <option value="range" {% if news_form_state.date_mode == 'range' %}selected{% endif %}>指定日期范围</option>
+            </select>
+          </label>
+          <label id="user-days-field">最近天数
+            <select name="days" id="user-days-input">
+              {% for day in [7, 14, 30, 60, 90] %}
+              <option value="{{ day }}" {% if news_form_state.days == day|string %}selected{% endif %}>最近 {{ day }} 天</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="hidden" id="user-start-date-field">开始日期
+            <input type="date" name="start_date" id="user-start-date" value="{{ news_form_state.start_date }}">
+          </label>
+          <label class="hidden" id="user-end-date-field">结束日期
+            <input type="date" name="end_date" id="user-end-date" value="{{ news_form_state.end_date }}">
+          </label>
+        </div>
+        </div>
+        <input type="hidden" name="output_dir" value="outputs">
+        <input type="hidden" name="survey_filter_mode" value="ai_keyword">
+        <input type="hidden" name="promo_search_engine" value="both">
+        <input type="hidden" name="normal_user_mode" value="1">
+        <input type="hidden" name="news_sides" value="media">
+        <input type="hidden" name="news_sides" value="buyer">
+        <input type="hidden" name="news_sides" value="seller">
+        <input type="hidden" id="paywall-mode-hidden-input" value="{{ news_form_state.paywall_mode or 'standard' }}">
+        <input type="hidden" name="schedule_enabled" id="schedule-enabled-input" value="">
+        <input type="hidden" name="schedule_frequency" id="schedule-frequency-input" value="">
+        <input type="hidden" name="schedule_time" id="schedule-time-hidden-input" value="">
+        <input type="hidden" name="schedule_email" id="schedule-email-hidden-input" value="">
+        <input type="hidden" name="task_notification_email" id="task-notification-email-hidden-input" value="">
+        <input type="hidden" name="email_notification_source" id="email-notification-source-hidden-input" value="">
+        <input type="hidden" name="email_notify_success" id="email-notify-success-input" value="">
+        <input type="hidden" name="email_notify_failure" id="email-notify-failure-input" value="">
+        <input type="hidden" name="survey_api_url" id="user-survey-api-url" value="{{ news_filter_state.survey_api_url or '' }}">
+        <input type="hidden" name="survey_api_key" id="user-survey-api-key" value="{{ news_filter_state.survey_api_key or '' }}">
+        <input type="hidden" name="survey_api_model" id="user-survey-api-model" value="{{ news_filter_state.survey_api_model or '' }}">
+        
+        <div class="brand-panel">
+          <div class="brand-panel-head">
+            <div>
+              <div class="brand-panel-kicker">Market Scope</div>
+              <div class="brand-panel-title">品牌范围</div>
+            </div>
+            <div class="brand-panel-note">默认品牌 / 新增品牌</div>
+          </div>
+        <div class="brand-groups">
+          <div class="brand-group">
+            <div class="brand-group-head">
+              <h3 class="brand-group-title">默认品牌</h3>
+              <span class="brand-count-pill">{{ news_platform_ui.default_platforms|length }} 个</span>
+            </div>
+            <div class="platforms brand-grid">
+              {% for platform in news_platform_ui.default_platforms %}
+              <label class="check" title="{{ user_platform_display_labels.get(platform, platform) }}">
+                <input type="checkbox" name="news_builtin_platforms" value="{{ platform }}" {% if platform in news_platform_ui.selected_known_platforms %}checked{% endif %}>
+                <span class="brand-logo-holder" data-brand-logo-name="{{ user_platform_display_labels.get(platform, platform) }}" data-brand-logo-mode="static"></span>
+                <span class="brand-label">{{ user_platform_display_labels.get(platform, platform) }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="brand-group">
+            <div class="brand-group-head">
+              <h3 class="brand-group-title">新增品牌</h3>
+              <span class="brand-count-pill" id="user-added-brand-count">{{ (news_platform_ui.added_platforms|length) + (news_platform_ui.custom_platforms|length) }} 个</span>
+            </div>
+            <div class="platforms brand-grid" id="user-added-brand-list">
+              {% for platform in news_platform_ui.added_platforms %}
+              <label class="check" title="{{ user_platform_display_labels.get(platform, platform) }}">
+                <input type="checkbox" name="news_added_platforms" value="{{ platform }}" {% if platform in news_platform_ui.selected_known_platforms %}checked{% endif %}>
+                <span class="brand-logo-holder" data-brand-logo-name="{{ user_platform_display_labels.get(platform, platform) }}" data-brand-logo-mode="fallback"></span>
+                <span class="brand-label">{{ user_platform_display_labels.get(platform, platform) }}</span>
+              </label>
+              {% endfor %}
+              {% for platform in news_platform_ui.custom_platforms %}
+              <label class="check" title="{{ user_platform_display_labels.get(platform, platform) }}">
+                <input type="checkbox" name="news_added_platforms" value="{{ platform }}" checked>
+                <span class="brand-logo-holder" data-brand-logo-name="{{ user_platform_display_labels.get(platform, platform) }}" data-brand-logo-mode="fallback"></span>
+                <span class="brand-label">{{ user_platform_display_labels.get(platform, platform) }}</span>
+              </label>
+              {% endfor %}
+            </div>
+            {% if not news_platform_ui.added_platforms and not news_platform_ui.custom_platforms %}
+            <div class="brand-empty" id="user-added-brand-empty">
+              <div class="empty-brand-state">
+                <span class="empty-brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M6 8h12l-1 10H7L6 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/><path d="M9 13h6"/></svg></span>
+                <span class="empty-brand-title" data-i18n="noAddedBrand">暂无新增品牌</span>
+              </div>
+            </div>
+            {% else %}
+            <div class="brand-empty hidden" id="user-added-brand-empty">
+              <div class="empty-brand-state">
+                <span class="empty-brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M6 8h12l-1 10H7L6 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/><path d="M9 13h6"/></svg></span>
+                <span class="empty-brand-title" data-i18n="noAddedBrand">暂无新增品牌</span>
+              </div>
+            </div>
+            {% endif %}
+            <div class="brand-custom-panel">
+            <label class="brand-custom-input">自主添加新品牌
+              <textarea id="user-custom-brand-input" name="news_custom_platforms" placeholder="每行一个新品牌，例如&#10;Mercari&#10;Yahoo! Shopping"></textarea>
+            </label>
+            <div class="brand-add-actions">
+              <button class="mini-btn" type="button" id="user-add-brand-button" disabled>添加品牌</button>
+              <button class="mini-btn" type="button" id="user-delete-brand-button" disabled>删除品牌</button>
+            </div>
+            </div>
+          </div>
+        </div>
+        </div>
+        <div class="run-panel">
+        <div class="actions">
+          <button class="btn" type="submit" id="user-run-button">开始抓取</button>
+          <div class="inline-model-picker">
+            <select id="legacy-user-llm-model-select" class="inline-model-select" aria-label="LLM Model">
+              <option value="gpt-5.4-mini" style="color:#22201c;font-weight:400" data-provider="azure" data-api-url="https://artus2openai.openai.azure.com/openai/deployments/gpt-5.4-mini-4d5f5b25d908-gloria/chat/completions?api-version=2025-04-01-preview">GPT-5.4 mini + GPT-5.5</option>
+              <option value="gemini-3.5-flash" style="color:#22201c;font-weight:400" data-provider="gemini" data-api-url="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions">Gemini 3.5 Flash + 3.1 Pro</option>
+              <option value="deepseek-v4-flash" style="color:#22201c;font-weight:400" data-provider="deepseek" data-api-url="https://api.deepseek.com/chat/completions">DeepSeek V4 Flash</option>
+              <option value="custom-model" style="color:#22201c;font-weight:400" data-provider="custom" data-api-url="" data-i18n="customModel">自定义模型</option>
+            </select>
+          </div>
+          <button class="mini-btn inline-action-btn" type="button" id="user-api-test-inline" data-i18n="testApi">测试API</button>
+          <span class="feedback" id="user-run-feedback"></span>
+          <span class="job-time" id="user-job-time"></span>
+        </div>
+        </div>
+        <div class="status-banner alert" id="user-run-mode-banner" data-i18n="aiSmartFilterWaiting">AI 智能筛选等待确定，开始抓取之前，请先点击测试 API 按钮</div>
+        </div>
+      </form>
+      <div id="user-job-panel" class="hidden" style="margin-top:16px">
+        <div class="progress"><span id="user-job-progress"></span></div>
+        <div class="job-status-line">
+          <div class="muted" id="user-job-label"></div>
+        </div>
+      </div>
+    </section>
+    <section class="card user-module mapping-collapsible is-collapsed" id="user-mapping-section" data-user-module hidden>
+      <div class="mapping-section-head">
+        <div class="mapping-section-title">
+          <div class="mapping-title-row">
+            <h2 data-i18n="newsMappingConfig">新闻映射情况配置</h2>
+            <button class="mini-btn" type="button" id="user-mapping-toggle" aria-expanded="false" aria-controls="user-mapping-collapse-body" data-i18n="expand">展开</button><span class="mapping-toggle-hint" data-i18n="pleaseSelectCountryRegion">请先选择国家 / 地区</span>
+          </div>
+        </div>
+      </div>
+      <div class="mapping-collapse-body" id="user-mapping-collapse-body">
+      <input type="hidden" name="recall_mode" value="global" form="user-crawl-form">
+      <input type="hidden" name="related_news_search_enabled" value="1" form="user-crawl-form">
+      <input type="hidden" name="report_ranking_search_enabled" value="1" form="user-crawl-form">
+      <div class="mapping-template-actions" id="mapping-template-actions">
+        <div class="mapping-template-head">
+          <div class="mapping-template-copy">
+            <span class="mapping-template-title" data-i18n="batchImportMappingTemplate">批量导入映射模板</span>
+            <span class="mapping-template-status" id="extra-mapping-upload-status" hidden></span>
+          </div>
+          <div class="mapping-template-buttons">
+            <a class="mini-btn mapping-template-button" id="mapping-template-download" href="{{ url_for('api_download_mapping_template', country_code=selected_country_code) }}" download>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M5 21h14"></path></svg>
+              <span data-i18n="downloadTemplate">下载模板</span>
+            </a>
+            <label class="mini-btn mapping-template-button mapping-template-upload" for="extra-mapping-upload">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9"></path><path d="m7 14 5-5 5 5"></path><path d="M5 3h14"></path></svg>
+              <span data-i18n="uploadTemplate">上传模板</span>
+              <input id="extra-mapping-upload" name="extra_mapping_file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+            </label>
+          </div>
+        </div>
+        <label class="mapping-template-dropzone" id="mapping-template-dropzone" for="extra-mapping-upload">
+          <span class="mapping-template-drop-inner">
+            <span class="mapping-template-drop-art" aria-hidden="true">
+              <svg viewBox="0 0 120 120"><defs><linearGradient id="mappingUploadGold" x1="28" y1="21" x2="94" y2="96" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#dbe7fb"></stop><stop offset=".48" stop-color="#5b8bd9"></stop><stop offset="1" stop-color="#3b4a61"></stop></linearGradient><filter id="mappingUploadShadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="10" stdDeviation="9" flood-color="#111827" flood-opacity=".18"></feDropShadow></filter></defs><circle cx="60" cy="58" r="36" fill="#edf3fc"></circle><circle cx="60" cy="58" r="28" fill="#fff" opacity=".82"></circle><g filter="url(#mappingUploadShadow)"><path d="M30 68h60v19a8 8 0 0 1-8 8H38a8 8 0 0 1-8-8V68Z" fill="#3b4a61"></path><path d="M43 24h32l17 17v41H43V24Z" fill="#fff"></path><path d="M75 24v18h17" fill="#dfe5ee"></path><path d="M43 24h32l17 17v41H43V24Z" fill="none" stroke="#dfe5ee" stroke-width="2"></path><path d="M60 66V46" stroke="url(#mappingUploadGold)" stroke-width="7" stroke-linecap="round"></path><path d="m50 56 10-10 10 10" stroke="url(#mappingUploadGold)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"></path><path d="M51 84h18" stroke="#5b8bd9" stroke-width="6" stroke-linecap="round"></path></g><path d="M88 25v7" stroke="#5b8bd9" stroke-width="4" stroke-linecap="round"></path><path d="M84 29h8" stroke="#5b8bd9" stroke-width="4" stroke-linecap="round"></path></svg>
+            </span>
+            <span class="mapping-template-drop-main"><span data-i18n="mappingDropMain">将文件拖拽到此处，或</span><span class="mapping-template-drop-choose" id="mapping-template-choose" data-i18n="mappingChooseFile">点击选择文件</span></span>
+            <span class="mapping-template-drop-sub" data-i18n="mappingDropSub">.xlsx，≤ 50MB</span>
+          </span>
+        </label>
+        {% set initial_mapping_upload_filename = (current_mapping_upload_meta.filename if current_mapping_upload_meta is defined and current_mapping_upload_meta else '') %}
+        {% set initial_mapping_upload_time = (current_mapping_upload_meta.updated_at if current_mapping_upload_meta is defined and current_mapping_upload_meta else '') %}
+        <div class="mapping-template-file-row" id="mapping-template-file-row" {% if not initial_mapping_upload_filename %}hidden{% endif %}>
+          <span class="mapping-template-file-icon" aria-hidden="true">X</span>
+          <div class="mapping-template-file-main">
+            <span class="mapping-template-file-name" id="mapping-template-file-name">{{ initial_mapping_upload_filename }}</span>
+            <span class="mapping-template-file-meta"><span id="mapping-template-file-size">--</span><span id="mapping-template-file-time">{{ initial_mapping_upload_time or '--' }}</span></span>
+          </div>
+          <span class="mapping-template-file-success"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4 4L19 7"></path></svg><span data-i18n="mappingUploadSuccess">上传成功</span></span>
+          <button class="mapping-template-file-delete" id="mapping-template-file-delete" type="button" aria-label="删除上传文件">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M19 6l-1 14H6L5 6"></path><path d="M10 11v5"></path><path d="M14 11v5"></path></svg>
+          </button>
+        </div>
+      </div>
+      <div class="status-banner ai" id="mapping-logic-banner">
+        <div id="mapping-mode-logic-line" data-i18n="mappingModeAiKeyword">AI 关键词 + 指标映射</div>
+      </div>
+      <div class="mapping-sheet" aria-label="survey mapping indicators">
+        <table class="mapping-table">
+          <thead>
+            <tr>
+              <th data-i18n="primaryMetric">一级指标</th>
+              <th data-i18n="questionId">题号</th>
+              <th data-i18n="secondaryMetric">二级指标</th>
+              <th data-i18n="actions">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="mapping-insert-row mapping-primary-insert-row" data-mapping-insert-row data-mapping-primary-insert-row>
+              <td class="mapping-dimension mapping-insert-dimension-cell">
+                <div class="mapping-insert-line"></div>
+                <button class="mapping-insert-btn" type="button" data-mapping-insert title="新增一级指标" aria-label="新增一级指标" data-tooltip="新增一级指标" data-i18n-attr="title:insertPrimaryMetric;aria-label:insertPrimaryMetric;data-tooltip:insertPrimaryMetric">+</button>
+              </td>
+              <td class="mapping-question mapping-insert-question-cell"></td>
+              <td class="mapping-insert-cell"></td>
+              <td class="mapping-delete-cell mapping-insert-actions"></td>
+            </tr>
+            {% for dimension in survey_mapping_visual_state.dimensions %}
+              {% set indicators = dimension.indicators %}
+              {% if indicators %}
+                {% for indicator in indicators %}
+                <tr data-mapping-row data-question-id="{{ indicator.question_id }}" data-dimension="{{ dimension.name }}">
+                  {% if loop.first %}
+                  <td class="mapping-dimension" rowspan="{{ indicators|length * 2 }}">
+                    <span class="mapping-dimension-name">{{ dimension.name or '-' }}</span>
+                  </td>
+                  {% endif %}
+                  <td class="mapping-question">{{ indicator.question_id or '-' }}</td>
+                  <td class="mapping-indicator {% if loop.last %}has-add-button{% endif %}">
+                    {% for part in indicator.parts %}
+                      {% if part.is_platform %}<span class="mapping-platform-token">[Platform]</span>{% else %}{{ part.text }}{% endif %}
+                    {% endfor %}
+                  </td>
+                  <td class="mapping-delete-cell">
+                    <button class="mapping-action-btn" type="button" data-mapping-edit title="操作" aria-label="操作" data-i18n-attr="title:actions;aria-label:actions">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg>
+                    </button>
+                    <button class="mapping-delete-btn" type="button" data-mapping-delete title="删除" aria-label="删除" data-i18n-attr="title:delete;aria-label:delete">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 14h10l1-14"></path><path d="M9 7V4h6v3"></path></svg>
+                    </button>
+                  </td>
+                </tr>
+                <tr class="mapping-insert-row" data-mapping-insert-row data-dimension="{{ dimension.name }}" data-after-question-id="{{ indicator.question_id }}">
+                  <td class="mapping-question mapping-insert-question-cell"></td>
+                  <td class="mapping-insert-cell">
+                    <div class="mapping-insert-line"></div>
+                    <button class="mapping-insert-btn" type="button" data-mapping-insert title="插入映射指标" aria-label="插入映射指标" data-tooltip="插入映射指标" data-i18n-attr="title:insertMappingIndicator;aria-label:insertMappingIndicator;data-tooltip:insertMappingIndicator">+</button>
+                  </td>
+                  <td class="mapping-delete-cell mapping-insert-actions"></td>
+                </tr>
+                {% endfor %}
+              {% else %}
+                <tr>
+                  <td class="mapping-dimension">
+                    <span class="mapping-dimension-name">{{ dimension.name or '-' }}</span>
+                  </td>
+                  <td class="mapping-question">-</td>
+                  <td class="mapping-indicator" colspan="2" data-i18n="noSecondaryMetrics">暂无二级指标</td>
+                </tr>
+              {% endif %}
+              <tr class="mapping-insert-row mapping-primary-insert-row" data-mapping-insert-row data-mapping-primary-insert-row data-after-dimension="{{ dimension.name }}">
+                <td class="mapping-dimension mapping-insert-dimension-cell">
+                  <div class="mapping-insert-line"></div>
+                  <button class="mapping-insert-btn" type="button" data-mapping-insert title="新增一级指标" aria-label="新增一级指标" data-tooltip="新增一级指标" data-i18n-attr="title:insertPrimaryMetric;aria-label:insertPrimaryMetric;data-tooltip:insertPrimaryMetric">+</button>
+                </td>
+                <td class="mapping-question mapping-insert-question-cell"></td>
+                <td class="mapping-insert-cell"></td>
+                <td class="mapping-delete-cell mapping-insert-actions"></td>
+              </tr>
+            {% else %}
+              <tr class="mapping-empty-row">
+                <td colspan="4" data-i18n="noMetricMappings">暂无指标映射。</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      </div>
+    </section>
+
+    {% if can_view_account_dashboard %}
+    <section class="card user-module system-settings-shell" id="user-system-settings-section" data-user-module hidden>
+      <div class="system-settings-panel">
+	        {# 2026-12-16 第三轮：三个按钮和标题放一行，样式一致（原来「管理项目组」单独一层，下面再挤两个） #}
+	        <div class="system-settings-head">
+	          <div>
+	            <h1 data-i18n="accountManagement">账号管理</h1>
+	          </div>
+	          <div class="system-settings-head-actions">
+	            {% if current_user_role == 'admin' %}
+	            <button type="button" class="system-token-date-action is-secondary" id="project-manage">管理项目组</button>
+	            {% endif %}
+	            <button class="system-token-date-action is-secondary" type="button" data-system-refresh-data data-i18n="refreshData">刷新数据</button>
+	            <button class="system-token-date-action is-primary" type="button" data-system-export-excel data-i18n="exportExcelReport">导出 Excel 报表</button>
+	          </div>
+	        </div>
+	        <div class="system-token-dashboard" data-system-token-dashboard data-admin-dashboard-summary='{{ (admin_dashboard_summary or {})|tojson|e }}' data-system-today-token-values='{{ ((system_account_summary or {}).get("today_token_by_provider") or {})|tojson|e }}' data-system-total-token-values='{{ ((system_account_summary or {}).get("total_token_by_provider") or {})|tojson|e }}' data-system-department-call-counts='{{ ((system_account_summary or {}).get("department_call_counts") or {})|tojson|e }}' data-system-department-user-counts='{{ ((system_account_summary or {}).get("department_user_counts") or {})|tojson|e }}' data-system-department-completed-task-counts='{{ ((system_account_summary or {}).get("department_completed_task_counts") or {})|tojson|e }}' data-system-user-call-counts='{{ ((system_account_summary or {}).get("user_call_counts") or {})|tojson|e }}' data-system-user-completed-task-counts='{{ ((system_account_summary or {}).get("user_completed_task_counts") or {})|tojson|e }}' data-system-dashboard-user-rows='{{ (system_dashboard_user_rows or [])|tojson|e }}' data-system-model-usage-ranking='{{ (system_model_usage_ranking or [])|tojson|e }}'>
+	          <div class="system-token-date-toolbar">
+	            <div class="system-token-date-range" aria-label="时间范围" data-i18n-attr="aria-label:timeRange">
+	              <div class="system-token-date-card">
+	                <div class="system-token-date-label" data-i18n="timeRange">时间范围</div>
+	                <div class="system-token-range-picker" data-system-date-range-picker>
+	                  <button class="system-token-range-trigger" type="button" data-system-date-range-trigger data-i18n="last30Days" aria-haspopup="listbox" aria-expanded="false">最近30天</button>
+	                  <div class="system-token-range-dropdown" data-system-date-range-dropdown role="listbox" hidden>
+	                    <button class="system-token-range-option" type="button" role="option" data-range-value="3" data-i18n="last3Days">最近3天</button>
+	                    <button class="system-token-range-option" type="button" role="option" data-range-value="7" data-i18n="last7Days">最近7天</button>
+	                    <button class="system-token-range-option is-selected" type="button" role="option" data-range-value="30" data-i18n="last30Days" aria-selected="true">最近30天</button>
+	                    <button class="system-token-range-option" type="button" role="option" data-range-value="60" data-i18n="last60Days">最近60天</button>
+	                    <button class="system-token-range-option" type="button" role="option" data-range-value="90" data-i18n="last90Days">最近90天</button>
+	                    <button class="system-token-range-option" type="button" role="option" data-range-value="180" data-i18n="last180Days">最近180天</button>
+	                    <button class="system-token-range-option" type="button" role="option" data-range-value="360" data-i18n="last360Days">最近360天</button>
+	                    <button class="system-token-range-option" type="button" role="option" data-range-value="custom" data-i18n="custom">自定义</button>
+	                  </div>
+	                  <select class="system-token-range-select" data-system-date-range-select aria-label="时间范围" data-i18n-attr="aria-label:timeRange" hidden>
+	                    <option value="3" data-i18n="last3Days">最近3天</option>
+	                    <option value="7" data-i18n="last7Days">最近7天</option>
+	                    <option value="30" data-i18n="last30Days" selected>最近30天</option>
+	                    <option value="60" data-i18n="last60Days">最近60天</option>
+	                    <option value="90" data-i18n="last90Days">最近90天</option>
+	                    <option value="180" data-i18n="last180Days">最近180天</option>
+	                    <option value="360" data-i18n="last360Days">最近360天</option>
+	                    <option value="custom" data-i18n="custom">自定义</option>
+	                  </select>
+	                </div>
+	              </div>
+	              <div class="system-token-date-card">
+	                <div class="system-token-date-label" data-i18n="startDate">开始日期</div>
+	                <div class="range-date-wrap system-token-date-wrap">
+	                  <input class="range-date-input system-token-date-input" data-system-date-start type="text" value="" placeholder="YYYY-MM-DD">
+	                  <button class="range-calendar-button" type="button" aria-label="选择开始日期"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"></rect><path d="M8 3v4"></path><path d="M16 3v4"></path><path d="M4 10h16"></path></svg></button>
+	                </div>
+	              </div>
+	              <div class="system-token-date-card">
+	                <div class="system-token-date-label" data-i18n="endDate">结束日期</div>
+	                <div class="range-date-wrap system-token-date-wrap">
+	                  <input class="range-date-input system-token-date-input" data-system-date-end type="text" value="" placeholder="YYYY-MM-DD">
+	                  <button class="range-calendar-button" type="button" aria-label="选择结束日期"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"></rect><path d="M8 3v4"></path><path d="M16 3v4"></path><path d="M4 10h16"></path></svg></button>
+	                </div>
+	              </div>
+	              <div class="system-token-date-card">
+	                <div class="system-token-date-label" data-i18n="userFilter">用户筛选</div>
+	                <div class="system-token-range-picker system-token-editable-picker system-token-user-picker" data-system-user-filter-picker data-selected-user-id="" aria-label="用户筛选" data-i18n-attr="aria-label:userFilter">
+	                  <input class="system-token-range-trigger system-token-editable-input" data-system-user-filter-input type="text" value="全部用户" aria-label="用户筛选" data-i18n-attr="aria-label:userFilter" autocomplete="off">
+	                  <div class="system-token-range-dropdown system-token-user-filter-dropdown" data-system-user-filter-dropdown role="listbox" hidden></div>
+	                </div>
+	              </div>
+	            </div>
+	          </div>
+	          <div class="system-token-stats">
+	            <div class="system-token-stat">
+	              <span class="system-token-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"></path><circle cx="9.5" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg></span>
+	              <div><div class="system-token-stat-label" data-i18n="systemTotalUsers">用户总数</div><div class="system-token-stat-value"><span data-system-token-stat="users" data-system-server-value="{{ (admin_dashboard_summary or {}).get('total_users') or 0 }}">{{ (admin_dashboard_summary or {}).get('total_users') or 0 }}</span><span class="system-token-stat-unit" data-i18n="systemUsersUnit">个用户</span></div></div>
+	            </div>
+	            <div class="system-token-stat">
+	              <span class="system-token-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="16" rx="2"></rect><path d="M9 8h6"></path><path d="M9 12h6"></path><path d="M9 16h4"></path></svg></span>
+	              <div><div class="system-token-stat-label" data-i18n="systemTotalProjects">已完成任务数量</div><div class="system-token-stat-value"><span data-system-token-stat="projects" data-system-server-value="{{ (admin_dashboard_summary or {}).get('completed_tasks') or 0 }}">{{ '…' if (admin_dashboard_summary or {}).get('loading') else ((admin_dashboard_summary or {}).get('completed_tasks') or 0) }}</span><span class="system-token-stat-unit" data-i18n="systemProjectsUnit">个任务</span></div></div>
+	            </div>
+	            <div class="system-token-stat">
+	              <span class="system-token-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4.5" y="5.5" width="15" height="14" rx="2.4"></rect><path d="M8 3.8v3.4"></path><path d="M16 3.8v3.4"></path><path d="M4.5 9.5h15"></path><circle cx="12" cy="14.5" r="3"></circle><path d="M10.8 14.5h2.4"></path><path d="M12 13.3v2.4"></path></svg></span>
+	              <div><div class="system-token-stat-label" data-i18n="systemTodayTokenUsage">今日 Token 消耗</div><div class="system-token-stat-value"><span data-system-token-stat="todayTokens" data-system-server-value="{{ (admin_dashboard_summary or {}).get('today_tokens') or 0 }}">{{ '…' if (admin_dashboard_summary or {}).get('loading') else ((admin_dashboard_summary or {}).get('today_tokens') or 0) }}</span><span class="system-token-stat-unit">Tokens</span></div></div>
+	            </div>
+	            <div class="system-token-stat">
+	              <span class="system-token-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="6.5" ry="2.7"></ellipse><path d="M5.5 6v4.2c0 1.5 2.9 2.7 6.5 2.7s6.5-1.2 6.5-2.7V6"></path><path d="M5.5 10.2v4.2c0 1.5 2.9 2.7 6.5 2.7s6.5-1.2 6.5-2.7v-4.2"></path><path d="M5.5 14.4v3.6c0 1.5 2.9 2.7 6.5 2.7s6.5-1.2 6.5-2.7v-3.6"></path><path d="M9 6h6"></path></svg></span>
+	              <div><div class="system-token-stat-label" data-i18n="systemTotalTokenUsage">总 Token 消耗</div><div class="system-token-stat-value"><span data-system-token-stat="totalTokens" data-system-server-value="{{ (admin_dashboard_summary or {}).get('total_tokens') or 0 }}">{{ '…' if (admin_dashboard_summary or {}).get('loading') else ((admin_dashboard_summary or {}).get('total_tokens') or 0) }}</span><span class="system-token-stat-unit">Tokens</span></div></div>
+	            </div>
+	            <div class="system-token-stat">
+	              <span class="system-token-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"></circle><path d="M12 8v5l3 2"></path></svg></span>
+	              <div><div class="system-token-stat-label" data-i18n="systemAverageProjectDuration">平均项目耗时</div><div class="system-token-stat-value"><span data-system-token-stat="averageDuration" data-average-duration-seconds="{{ (admin_dashboard_summary or {}).get('average_task_duration_seconds') or 0 }}">{% if (admin_dashboard_summary or {}).get('loading') %}…{% else %}0<span class="system-token-stat-unit">分</span>0<span class="system-token-stat-unit">秒</span>{% endif %}</span></div></div>
+	            </div>
+	          </div>
+	          <div class="system-token-chart-grid">
+	            <div class="system-token-chart-card is-wide">
+	              <div class="system-token-chart-title"><span data-i18n="systemRecentUsageTrend">使用趋势</span></div>
+	              <div class="system-token-trend-legend"><span><i class="is-project"></i><span data-i18n="taskCountUnit">任务数量（个）</span></span><span><i class="is-token"></i><span data-i18n="activeUserCountUnit">活跃用户数（个）</span></span></div>
+	              <svg class="system-token-trend" viewBox="0 0 520 240" role="img" aria-label="使用趋势" data-system-trend-chart="recent" data-i18n-attr="aria-label:systemRecentUsageTrend">
+	                <defs>
+	                  <linearGradient id="systemTokenTrendGold" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#5b8bd9" stop-opacity=".45"></stop><stop offset="1" stop-color="#5b8bd9" stop-opacity="0"></stop></linearGradient>
+	                  <linearGradient id="systemTokenTrendProject" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#111827" stop-opacity=".18"></stop><stop offset="1" stop-color="#111827" stop-opacity="0"></stop></linearGradient>
+	                </defs>
+	                <g class="system-token-trend-grid" data-system-trend-grid></g>
+	                <g data-system-trend-y-left></g>
+	                <g data-system-trend-y-right hidden></g>
+	                <path class="system-token-trend-area is-project" data-system-trend-project-area></path>
+	                <path class="system-token-trend-area" data-system-trend-area hidden></path>
+	                <path class="system-token-trend-line is-active-user" data-system-trend-active-user-line></path>
+	                <path class="system-token-trend-line is-project" data-system-trend-project-line></path>
+	                <path class="system-token-trend-line" data-system-trend-token-line hidden></path>
+	                <g data-system-trend-dots></g>
+	                <g data-system-trend-axis></g>
+	                <g data-system-trend-hover></g>
+	              </svg>
+	              <div class="system-token-trend-tooltip" data-system-trend-tooltip hidden></div>
+	            </div>
+	            <div class="system-token-chart-card is-wide">
+	              <div class="system-token-chart-title"><span data-i18n="systemTokenConsumptionTrend">总 Token 消耗趋势</span></div>
+	              <div class="system-token-trend-legend system-token-trend-legend-single"><span><i class="is-line"></i><span data-i18n="consumedTokensLegend">消耗 Tokens</span></span></div>
+	              <svg class="system-token-trend" viewBox="0 0 520 240" role="img" aria-label="总 Token 消耗趋势" data-system-trend-chart="token" data-i18n-attr="aria-label:systemTokenConsumptionTrend">
+	                <defs>
+	                  <linearGradient id="systemTokenTrendSlate" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#111827" stop-opacity=".22"></stop><stop offset="1" stop-color="#111827" stop-opacity="0"></stop></linearGradient>
+	                </defs>
+	                <g class="system-token-trend-grid" data-system-trend-grid></g>
+	                <g data-system-token-y-axis></g>
+	                <path class="system-token-trend-area" data-system-trend-area></path>
+	                <path class="system-token-trend-line is-token-area-line" data-system-trend-token-line></path>
+	                <g data-system-trend-dots></g>
+	                <g data-system-trend-axis></g>
+	                <g data-system-token-hover></g>
+	              </svg>
+	              <div class="system-token-trend-tooltip" data-system-token-tooltip hidden></div>
+	            </div>
+	            <div class="system-token-chart-card is-static-distribution is-department-distribution">
+	              <div class="system-token-chart-title"><span data-i18n="countrySelectionDistribution">已完成任务 · 国家</span></div>
+	              <div class="system-token-static-distribution-body is-horizontal-legend">
+	                <div class="system-token-donut system-token-static-donut" data-system-country-donut></div>
+	                <div class="system-token-legend system-token-static-country-legend" data-system-country-legend></div>
+	              </div>
+	            </div>
+	            <div class="system-token-chart-card is-static-distribution">
+	              <div class="system-token-chart-title"><span data-i18n="timeRangeSelectionDistribution">已完成任务 · 时间范围</span></div>
+	              <div class="system-token-static-distribution-body is-horizontal-legend">
+	                <div class="system-token-donut system-token-static-donut" data-system-time-range-donut></div>
+	                <div class="system-token-legend system-token-static-country-legend" data-system-time-range-legend></div>
+	              </div>
+	            </div>
+	            <div class="system-token-chart-card is-static-distribution is-department-distribution">
+	              <div class="system-token-chart-title"><span data-i18n="systemDepartmentUsageDistribution">已完成任务 · 部门</span></div>
+	              <div class="system-token-static-distribution-body is-horizontal-legend">
+	                <div class="system-token-donut system-token-static-donut" data-system-department-donut></div>
+	                <div class="system-token-legend system-token-static-country-legend" data-system-department-legend></div>
+	              </div>
+	            </div>
+	            <div class="system-token-chart-card is-static-distribution">
+	              <div class="system-token-chart-title"><span data-i18n="brandSelectionDistribution">已完成任务 · 品牌</span></div>
+	              <div class="system-token-static-distribution-body is-horizontal-legend">
+	                <div class="system-token-donut system-token-static-donut" data-system-brand-donut></div>
+	                <div class="system-token-legend system-token-static-country-legend" data-system-brand-legend></div>
+	              </div>
+	            </div>
+            <div class="system-token-chart-card is-top is-under-department is-top-users">
+              <div class="system-token-chart-title"><span data-i18n="systemTopUsers">高频使用用户 Top 10</span></div>
+              <table class="system-token-top-table is-user-ranking">
+                <colgroup><col><col><col><col><col><col></colgroup>
+                <thead><tr><th data-i18n="rank">排名</th><th data-i18n="userEmail">用户名</th><th data-i18n="department">部门</th><th data-i18n="completedProjectCount">已完成任务</th><th data-i18n="tokenConsumption">消耗 Tokens</th><th data-i18n="medianProcessingDuration">中位处理时长</th></tr></thead>
+                <tbody data-system-top-users></tbody>
+              </table>
+            </div>
+            <div class="system-token-chart-card is-top is-model-ranking-card">
+              <div class="system-token-chart-title"><span data-i18n="modelUsageRanking">模型使用量排行</span></div>
+              <table class="system-token-top-table is-model-ranking">
+                <colgroup><col><col><col><col></colgroup>
+                <thead><tr><th data-i18n="modelName">模型名称</th><th data-i18n="usageVolume">使用量</th><th><span class="system-token-header-stack"><span data-i18n="tokenConsumptionHeaderLine1">Token</span><span data-i18n="tokenConsumptionHeaderLine2">消耗</span></span></th><th data-i18n="tokenPercentage">Token 占比</th></tr></thead>
+                <tbody data-system-model-ranking>
+                </tbody>
+              </table>
+            </div>
+	          </div>
+	        </div>
+
+	        {% if current_user_role == 'admin' %}
+	        <div class="system-controls">
+	          <div class="system-search">
+	            <input id="system-user-search" type="search" value="" placeholder="搜索用户名、邮箱或角色..." aria-label="搜索用户名、邮箱或角色" data-i18n-attr="placeholder:systemUserSearchPlaceholder;aria-label:systemUserSearchAria">
+	          </div>
+	          <div class="system-top-actions">
+	            <button class="system-add-btn" type="button" id="system-add-user-button" data-add-user-url="{{ url_for('setup_admin', next=url_for('index') ~ '#user-system-settings-section') }}" data-i18n="addUserWithPlus">+ 添加用户</button>
+	          </div>
+	        </div>
+
+        <div class="system-table-wrap" tabindex="0" role="region" aria-label="账号列表" data-i18n-attr="aria-label:accountManagement">
+          <table class="system-user-table">
+            <thead>
+              <tr>
+                <th data-i18n="user">用户</th>
+                <th data-i18n="email">邮箱</th>
+                <th data-i18n="department">部门</th>
+                <th data-i18n="role">角色</th>
+                <th data-i18n="status">状态</th>
+                <th data-i18n="apiKeyOverview">API Key 配置概览</th>
+                <th data-i18n="userPassword">用户密码</th>
+                <th data-i18n="actions">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for account in system_account_rows %}
+              <tr data-system-user-row data-system-role="{{ account.role_label }}" data-system-status="{{ account.status_label }}" data-system-search="{{ account.search }}" data-system-username="{{ account.username }}" data-system-completed-task-count="{{ account.completed_task_count or 0 }}" data-system-completed-task-median-seconds="{{ account.completed_task_median_seconds or 0 }}" data-system-fixed-admin="{{ '1' if account.is_fixed_admin else '0' }}">
+                <td><div class="system-user-name-cell"><span class="system-avatar-small">{{ account.avatar }}</span><span>{{ account.username }}</span></div></td>
+                <td class="system-email-cell" data-system-email-cell data-system-email="{{ '' if account.email == '-' else account.email }}">{{ account.email }}</td>
+                <td class="system-department-cell" data-system-department-cell data-system-department="{{ account.department or '' }}">{{ account.department or '-' }}</td>
+                <td><button class="system-role-pill{% if account.role == 'user' %} user{% elif account.role == 'power_user' %} power-user{% endif %}" type="button" data-system-role-toggle data-system-role-value="{{ account.role }}"{% if account.is_fixed_admin %} disabled title="固定管理员不可更改" data-i18n-attr="title:fixedAdminRoleLocked"{% endif %}>{{ account.role_label }}</button></td>
+                <td><button class="system-status-pill{% if account.status == 'disabled' %} disabled{% endif %}" type="button" data-system-status-toggle data-system-status-value="{{ account.status }}"{% if account.is_fixed_admin %} disabled title="固定管理员始终启用" data-i18n-attr="title:fixedAdminAlwaysEnabled"{% endif %}>{{ account.status_label }}</button></td>
+                <td><div class="system-api-overview">{% for item in account.api_key_overview %}<span class="system-provider-mark {{ item.provider }}">{{ 'GPT' if item.label in ('ChatGPT', 'Chat GPT') else item.label }} {{ item.configured }}/{{ item.total }}</span>{% endfor %}<button class="system-chevron" type="button" aria-label="展开 API Key 明细" aria-expanded="false" data-system-api-toggle data-i18n-attr="aria-label:expandApiKeyDetails"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M5 6.5 8 9.5l3-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div></td>
+                <td class="system-password-cell" data-system-password-cell data-system-password-set="{{ '1' if account.password_set else '' }}"><span data-i18n="{{ 'passwordIsSet' if account.password_set else 'passwordNotSet' }}">{{ '已设置' if account.password_set else '未设置' }}</span> <button type="button" class="system-password-action" data-edit-system-password data-i18n="passwordCellHint">修改密码</button><p class="system-password-feedback" role="status"></p></td>
+                <td><div class="system-row-actions">{% if not account.is_fixed_admin %}<button class="system-icon-btn danger" type="button" aria-label="删除用户" data-system-delete-user data-i18n-attr="aria-label:deleteUser"><svg viewBox="0 0 24 24"><path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 14h10l1-14"></path><path d="M9 7V4h6v3"></path></svg></button>{% endif %}</div></td>
+              </tr>
+              <tr class="system-api-expanded" data-system-api-detail hidden>
+                <td colspan="8">
+                  <div class="system-api-expanded-panel">
+                    <div class="system-api-dropdown">
+                      {% for item in account.api_key_details %}
+                      <div class="system-api-dropdown-row">
+                        <span class="system-provider-mark {{ item.provider }}">{{ 'GPT' if item.label in ('ChatGPT', 'Chat GPT') else item.label }}</span>
+                        <span class="system-api-key-text" data-system-api-key-cell data-system-provider="{{ item.key }}" data-system-api-key="{{ item.api_key_value or '' }}" data-system-api-key-protected="{{ '1' if item.api_key_protected else '0' }}">{% if item.api_key_configured %}{{ item.api_key }}{% else %}<span data-i18n="notConfigured">未配置</span>{% endif %}</span>
+                        <span class="system-api-token-meta"><span data-i18n="tokenTotalUsage">Token总消耗</span>：{% if item.api_key_configured %}{{ item.token_total }}{% else %}-{% endif %}</span>
+                        <span class="system-api-token-meta" data-system-token-daily-usage-cell data-system-provider="{{ item.key }}" data-system-token-daily-usage="{{ item.token_daily_total|replace(',', '')|replace(' Tokens', '') if item.api_key_configured else 0 }}"><span data-i18n="tokenDailyUsage">Token今日消耗</span>：{% if item.api_key_configured %}{{ item.token_daily_total }}{% else %}-{% endif %}</span>
+                        <span class="system-api-token-meta system-token-limit-text" data-system-token-limit-cell data-system-provider="{{ item.key }}" data-system-token-limit="{{ item.token_daily_limit_value or 0 }}"><span data-i18n="tokenDailyLimit">Token每日限额</span>：{{ item.token_daily_limit }}</span>
+                      </div>
+                      {% endfor %}
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card user-module system-settings-shell" id="user-email-settings-section" data-user-module hidden>
+      <div class="system-settings-panel">
+        <div class="system-settings-head">
+          <div>
+            <h1 data-i18n="emailManagement">邮箱管理</h1>
+          </div>
+        </div>
+
+        <div class="email-management-board">
+          <div class="email-config-grid">
+            <section class="email-panel" aria-label="邮箱服务配置" data-i18n-attr="aria-label:emailServiceConfig">
+              <h2 data-i18n="emailServiceConfig">邮箱服务配置</h2>
+              <div class="email-form-grid">
+                <div hidden>
+                  <select class="email-select" id="email-provider" hidden>
+                    <option value="office365"{% if email_settings.provider == 'office365' %} selected{% endif %}>Microsoft 365 / Outlook</option>
+                    <option value="gmail"{% if email_settings.provider == 'gmail' %} selected{% endif %}>Gmail</option>
+                    <option value="qq"{% if email_settings.provider == 'qq' %} selected{% endif %}>QQ 邮箱</option>
+                    <option value="netease163"{% if email_settings.provider == 'netease163' %} selected{% endif %}>网易 163 邮箱</option>
+                    <option value="aliyun"{% if email_settings.provider == 'aliyun' %} selected{% endif %}>阿里企业邮箱</option>
+                  </select>
+                  <input class="email-input" id="email-smtp-host" type="text" value="{{ email_settings.smtp_host or '' }}" placeholder="例如 smtp.office365.com" data-i18n-attr="placeholder:smtpHostPlaceholder">
+                  <input class="email-input" id="email-smtp-port" type="text" inputmode="numeric" value="{{ email_settings.smtp_port or '' }}" placeholder="例如 587" data-i18n-attr="placeholder:smtpPortPlaceholder">
+                  <select class="email-select" id="email-smtp-security" hidden>
+                    <option value=""{% if not email_settings.security %} selected{% endif %} data-i18n="selectEncryption">请选择加密方式</option>
+                    <option value="starttls"{% if email_settings.security == 'starttls' %} selected{% endif %}>STARTTLS</option>
+                    <option value="ssl"{% if email_settings.security == 'ssl' %} selected{% endif %}>SSL/TLS</option>
+                    <option value="none"{% if email_settings.security == 'none' %} selected{% endif %} data-i18n="noEncryption">不加密</option>
+                  </select>
+                </div>
+                <div class="email-field wide">
+                  <label for="email-from-address"><span data-i18n="websiteEmailLabel">网站邮箱（Outlook / Gmail / QQ / 163 / 阿里）</span><span class="create-required">*</span></label>
+                  <input class="email-input" id="email-from-address" type="email" value="{{ email_settings.from_address or email_settings.username or '' }}" placeholder="请输入发件邮箱地址" data-i18n-attr="placeholder:senderEmailPlaceholder">
+                </div>
+                <div class="email-field wide">
+                  <label for="email-password"><span data-i18n="emailPasswordAuthCode">邮箱密码 / 授权码</span> <span class="create-required">*</span></label>
+                  <div class="email-password-wrap">
+                    <input class="email-input secret-input is-masked" id="email-password" type="text" value="{{ email_settings.password or '' }}" placeholder="请输入邮箱密码或应用授权码" autocomplete="off" data-lpignore="true" data-1p-ignore data-i18n-attr="placeholder:emailPasswordPlaceholder">
+                    <button class="email-eye-btn" type="button" id="email-password-toggle" aria-label="显示密码" data-i18n-attr="aria-label:showPassword">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"></path><circle cx="12" cy="12" r="2.5"></circle></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="email-field full email-detect-field">
+                  <div class="email-detect-status" id="email-provider-detect-status" hidden></div>
+                </div>
+              </div>
+              <div class="email-action-row">
+                <button class="email-test-btn" type="button" id="email-test-button">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7z"></path><path d="M22 2 11 13"></path></svg>
+                  <span data-i18n="testConnection">测试连接</span>
+                </button>
+                <div class="email-success" id="email-settings-feedback" hidden><strong></strong><span></span></div>
+              </div>
+              <div class="email-save-row">
+                <button class="email-save-btn" type="button" id="email-save-button" data-i18n="saveConfig">保存配置</button>
+              </div>
+            </section>
+
+          </div>
+
+          <section class="email-panel email-log-panel" aria-label="最近邮件发送记录" data-i18n-attr="aria-label:recentEmailLogs">
+            <h2 data-i18n="recentEmailLogs">最近邮件发送记录</h2>
+            <div class="email-log-table-wrap">
+              <table class="email-log-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="time">时间</th>
+                    <th data-i18n="recipient">收件人</th>
+                    <th data-i18n="emailSubject">邮件主题</th>
+                    <th data-i18n="status">状态</th>
+                    <th data-i18n="emailContent">邮件内容</th>
+                  </tr>
+                </thead>
+                <tbody id="email-log-table-body">
+                  <tr><td colspan="5" data-i18n="loadingEmailLogs">正在加载邮件发送记录...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="email-log-footer">
+              <span id="email-log-count" data-email-log-count="0">共 0 条</span>
+              <div class="email-pagination">
+                <button class="email-page-btn" type="button" id="email-log-prev-page" aria-label="上一页" data-i18n-attr="aria-label:previousPage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button>
+                <span class="email-page-current" id="email-log-current-page">1</span>
+                <button class="email-page-btn" type="button" id="email-log-next-page" aria-label="下一页" data-i18n-attr="aria-label:nextPage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <div class="email-detail-backdrop" id="email-detail-backdrop" hidden></div>
+    <aside class="email-detail-drawer" id="email-detail-drawer" aria-label="邮件发送详情" data-i18n-attr="aria-label:emailSendDetail" hidden>
+      <div class="email-detail-head">
+        <h3 data-i18n="emailSendDetail">邮件发送详情</h3>
+        <button class="email-detail-close" type="button" id="email-detail-close" aria-label="关闭" data-i18n-attr="aria-label:close">×</button>
+      </div>
+      <div class="email-detail-body" id="email-detail-body"></div>
+      <div class="email-detail-actions">
+        <button class="email-detail-action is-primary" type="button" id="email-detail-resend-button" data-i18n="resendEmail" hidden>重新发送</button>
+        <button class="email-detail-action" type="button" id="email-detail-close-footer" data-i18n="close">关闭</button>
+      </div>
+    </aside>
+
+    <section class="card user-module system-settings-shell" id="user-email-template-section" data-user-module hidden>
+      <div class="system-settings-panel">
+        <div class="system-settings-head">
+          <div>
+            <h1 data-i18n="notificationTemplate">通知模版</h1>
+          </div>
+        </div>
+
+        <div class="email-management-board">
+          <div class="email-template-workbench" aria-label="通知模版" data-i18n-attr="aria-label:notificationTemplate">
+              <aside class="email-template-side" aria-label="通知模板" data-i18n-attr="aria-label:notificationTemplate">
+                <div class="email-template-list">
+                  <div class="email-template-card is-active" data-email-template-key="task_complete">
+                    <span class="email-scenario-icon success"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12.5 11.2 15 16 9"></path><rect x="4" y="4" width="16" height="16" rx="2"></rect></svg></span>
+                    <div><div class="email-template-name" data-i18n="taskCompleteTemplate">任务完成通知</div></div>
+                  </div>
+                  <div class="email-template-card" data-email-template-key="scheduled_task">
+                    <span class="email-scenario-icon info"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg></span>
+                    <div><div class="email-template-name" data-i18n="scheduledTaskTemplate">定时任务执行通知</div></div>
+                  </div>
+                  <div class="email-template-card" data-email-template-key="task_failed">
+                    <span class="email-scenario-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 4.5 2.8 18a1.5 1.5 0 0 0 1.3 2.2h15.8a1.5 1.5 0 0 0 1.3-2.2L13.7 4.5a2 2 0 0 0-3.4 0z"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg></span>
+                    <div><div class="email-template-name" data-i18n="taskFailedTemplate">任务失败通知</div></div>
+                  </div>
+                </div>
+              </aside>
+
+              <div class="email-template-main" aria-label="模板内容" data-i18n-attr="aria-label:templateContent">
+                <div class="email-template-main-head">
+                  <h3 data-i18n="templateContent">模板内容</h3>
+                </div>
+                <div class="email-template-form">
+                  <div class="email-template-field">
+                    <label for="template-subject" data-i18n="emailSubject">邮件主题</label>
+                    <div class="email-template-row">
+                      <textarea class="email-input email-subject-textarea" id="template-subject" rows="2">【Kantar Insight Engine】任务「{{task_name_cn}}」已完成
+[Kantar Insight Engine] Task "{{task_name_en}}" Completed</textarea>
+                    </div>
+                  </div>
+                  <div class="email-template-field">
+                    <label data-i18n="emailBody">邮件内容</label>
+                    <div class="email-editor">
+                      <div class="email-editor-toolbar">
+                        <div class="email-editor-toolbar-row">
+                          <select class="email-editor-select wide" id="email-editor-block" aria-label="文本样式" data-i18n-attr="aria-label:textStyle">
+                            <option value="P" data-i18n="bodyText">正文</option>
+                            <option value="H1" data-i18n="heading1">标题1</option>
+                            <option value="H2" data-i18n="heading2">标题2</option>
+                            <option value="H3" data-i18n="subheading">小标题</option>
+                          </select>
+                          <button class="email-editor-tool" type="button" data-email-command="bold" aria-label="加粗" data-i18n-attr="aria-label:bold">B</button>
+                          <button class="email-editor-tool" type="button" data-email-command="italic" aria-label="斜体" data-i18n-attr="aria-label:italic"><em>I</em></button>
+                          <button class="email-editor-tool" type="button" data-email-command="underline" aria-label="下划线" data-i18n-attr="aria-label:underline"><u>U</u></button>
+                          <div class="email-editor-color" aria-label="字体颜色" data-i18n-attr="aria-label:fontColor">
+                            <button class="email-editor-color-btn is-active" type="button" data-email-color="#20242a" style="background:#20242a" aria-label="默认黑色" data-i18n-attr="aria-label:defaultBlack"></button>
+                            <button class="email-editor-color-btn" type="button" data-email-color="#64748b" style="background:#64748b" aria-label="灰色" data-i18n-attr="aria-label:gray"></button>
+                            <button class="email-editor-color-btn" type="button" data-email-color="#d68b00" style="background:#d68b00" aria-label="品牌黄色" data-i18n-attr="aria-label:brandYellow"></button>
+                            <button class="email-editor-color-btn" type="button" data-email-color="#22c55e" style="background:#22c55e" aria-label="成功绿色" data-i18n-attr="aria-label:successGreen"></button>
+                            <button class="email-editor-color-btn" type="button" data-email-color="#ef4444" style="background:#ef4444" aria-label="错误红色" data-i18n-attr="aria-label:errorRed"></button>
+                          </div>
+                          <button class="email-editor-tool" type="button" data-email-command="justifyLeft" aria-label="左对齐" data-i18n-attr="aria-label:alignLeft">≔</button>
+                          <button class="email-editor-tool" type="button" data-email-command="justifyCenter" aria-label="居中" data-i18n-attr="aria-label:alignCenter">≡</button>
+                          <button class="email-editor-tool" type="button" data-email-command="justifyRight" aria-label="右对齐" data-i18n-attr="aria-label:alignRight">≕</button>
+                          <button class="email-editor-tool" type="button" data-email-command="insertUnorderedList" aria-label="无序列表" data-i18n-attr="aria-label:unorderedList">•</button>
+                          <button class="email-editor-tool" type="button" data-email-command="insertOrderedList" aria-label="有序列表" data-i18n-attr="aria-label:orderedList">1.</button>
+                        </div>
+                      </div>
+                      <div class="email-editor-body" id="template-body" contenteditable="true">
+                        {{ (email_templates.get('password_code', {}).get('body') or '')|e|replace('\n', '<br>'|safe) }}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="email-common-variable-panel">
+                    <div class="email-variable-column-title" data-i18n="emailVariableColumnCommon">通用变量</div>
+                    <div class="email-common-variable-list">
+                      <button class="email-variable-chip is-primary" type="button" data-email-variable="username"><code>&#123;&#123;username&#125;&#125;</code> <span data-i18n="emailVariableUsername">用户名</span></button>
+                      <button class="email-variable-chip" type="button" data-email-variable="download_url"><code>&#123;&#123;download_url&#125;&#125;</code> <span data-i18n="emailVariableDownloadLink">下载链接（兼容旧模板）</span></button>
+                      <button class="email-variable-chip" type="button" data-email-variable="brands"><code>&#123;&#123;brands&#125;&#125;</code> <span data-i18n="emailVariableTargetBrandList">目标品牌列表</span></button>
+                      <button class="email-variable-chip" type="button" data-email-variable="brand_count"><code>&#123;&#123;brand_count&#125;&#125;</code> <span data-i18n="emailVariableBrandCount">品牌数量</span></button>
+                      <button class="email-variable-chip" type="button" data-email-variable="news_count"><code>&#123;&#123;news_count&#125;&#125;</code> <span data-i18n="emailVariableNewsCount">新闻数量</span></button>
+                      <button class="email-variable-chip" type="button" data-email-variable="date"><code>&#123;&#123;date&#125;&#125;</code> <span data-i18n="emailVariableCompletionDate">完成日期</span></button>
+                      <button class="email-variable-chip" type="button" data-email-variable="time"><code>&#123;&#123;time&#125;&#125;</code> <span data-i18n="emailVariableCompletionTime">完成时间</span></button>
+                      <button class="email-variable-chip" type="button" data-email-variable="schedule_manage_url"><code>&#123;&#123;schedule_manage_url&#125;&#125;</code> <span data-i18n="emailVariableScheduleTaskLink">定时任务链接</span></button>
+                      <button class="email-variable-chip" type="button" data-email-variable="failure_detail_url" data-email-variable-template="task_failed"><code>&#123;&#123;failure_detail_url&#125;&#125;</code> <span data-i18n="emailVariableFailureDetailLink">任务失败详情链接</span></button>
+                    </div>
+                  </div>
+                  <div class="email-variable-panel">
+                    <div class="email-variable-title" data-i18n="variableGuide">变量说明</div>
+                    <div class="email-variable-list">
+                      <div class="email-variable-column">
+                        <div class="email-variable-column-title" data-i18n="emailVariableColumnChinese">中文变量</div>
+                        <button class="email-variable-chip" type="button" data-email-variable="task_name_cn"><code>&#123;&#123;task_name_cn&#125;&#125;</code> <span data-i18n="emailVariableTaskNameCn">任务名称（中文）</span></button>
+                        <button class="email-variable-chip" type="button" data-email-variable="country_cn"><code>&#123;&#123;country_cn&#125;&#125;</code> <span data-i18n="emailVariableCountryCn">国家（中文）</span></button>
+                        <button class="email-variable-chip" type="button" data-email-variable="date_range_cn"><code>&#123;&#123;date_range_cn&#125;&#125;</code> <span data-i18n="emailVariableCrawlDateRangeCn">抓取时间范围（中文）</span></button>
+                        <button class="email-variable-chip" type="button" data-email-variable="schedule_info_cn"><code>&#123;&#123;schedule_info_cn&#125;&#125;</code> <span data-i18n="emailVariableScheduleInfoCn">定时任务信息（中文）</span></button>
+                        <button class="email-variable-chip" type="button" data-email-variable="status_cn"><code>&#123;&#123;status_cn&#125;&#125;</code> <span data-i18n="emailVariableStatusCn">任务状态（中文）</span></button>
+                        <button class="email-variable-chip" type="button" data-email-variable="error_message_cn" data-email-variable-template="task_failed"><code>&#123;&#123;error_message_cn&#125;&#125;</code> <span data-i18n="emailVariableErrorMessageCn">错误信息（中文）</span></button>
+                        <button class="email-variable-chip" type="button" data-email-variable="download_url_cn"><code>&#123;&#123;download_url_cn&#125;&#125;</code> <span data-i18n="emailVariableDownloadLinkCn">下载链接（中文）</span></button>
+                      </div>
+                      <div class="email-variable-column">
+                        <div class="email-variable-column-title" data-i18n="emailVariableColumnEnglish">英文变量</div>
+                        <button class="email-variable-chip" type="button" data-email-variable="task_name_en"><code>&#123;&#123;task_name_en&#125;&#125;</code> <span data-i18n="emailVariableTaskNameEn">任务名称（英文）</span></button>
+                        <button class="email-variable-chip" type="button" data-email-variable="country_en"><code>&#123;&#123;country_en&#125;&#125;</code> <span data-i18n="emailVariableCountryEn">国家（英文）</span></button>
+                        <button class="email-variable-chip" type="button" data-email-variable="date_range_en"><code>&#123;&#123;date_range_en&#125;&#125;</code> <span data-i18n="emailVariableCrawlDateRangeEn">抓取时间范围（英文）</span></button>
+                        <button class="email-variable-chip" type="button" data-email-variable="schedule_info_en"><code>&#123;&#123;schedule_info_en&#125;&#125;</code> <span data-i18n="emailVariableScheduleInfoEn">定时任务信息（英文）</span></button>
+                        <button class="email-variable-chip" type="button" data-email-variable="status_en"><code>&#123;&#123;status_en&#125;&#125;</code> <span data-i18n="emailVariableStatusEn">任务状态（英文）</span></button>
+                        <button class="email-variable-chip" type="button" data-email-variable="error_message_en" data-email-variable-template="task_failed"><code>&#123;&#123;error_message_en&#125;&#125;</code> <span data-i18n="emailVariableErrorMessageEn">错误信息（英文）</span></button>
+                        <button class="email-variable-chip" type="button" data-email-variable="download_url_en"><code>&#123;&#123;download_url_en&#125;&#125;</code> <span data-i18n="emailVariableDownloadLinkEn">下载链接（英文）</span></button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="email-template-preview-panel" aria-label="邮件预览" data-i18n-attr="aria-label:emailPreview">
+                <div class="email-template-main-head">
+                  <h3 data-i18n="emailPreview">邮件预览</h3>
+                </div>
+                <div class="email-preview-grid">
+                  <div class="email-preview-box" id="email-template-preview-box">
+                    <div class="email-preview-subject"><span>主题：</span></div>
+                    您好，Ethan：<br><br>
+                    您正在进行密码重置操作，您的验证码是：<br><br>
+                    829341<br><br>
+                    验证码有效期为 10 分钟，请尽快完成验证。<br><br>
+                    如果这不是您的操作，请忽略此邮件或联系我们的客服。<br><br>
+                    此致<br>Kantar Insight Engine 团队
+                  </div>
+                  <div class="email-preview-actions">
+                    <button class="email-test-btn" type="button" id="email-template-test-button">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7z"></path><path d="M22 2 11 13"></path></svg>
+                      <span data-i18n="sendTestEmail">发送测试邮件</span>
+                    </button>
+                    <input class="email-preview-input" id="email-template-test-recipient" type="email" placeholder="请输入测试邮箱地址" data-i18n-attr="placeholder:testEmailRecipientPlaceholder">
+                    <div class="email-template-total" id="email-template-feedback" data-i18n="sendPreviewToRecipient">将发送预览内容到指定邮箱</div>
+                  </div>
+                </div>
+                <div class="email-template-actions">
+                  <button class="email-reset-btn" type="button" id="email-template-reset-button" data-i18n="reset">重置</button>
+                  <button class="email-save-btn" type="button" id="email-template-save-button" data-i18n="saveTemplate">保存模板</button>
+                </div>
+              </div>
+            </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="email-template-toast" id="email-template-toast" role="status" aria-live="polite" hidden data-i18n="templateSaved">模板保存成功</div>
+    {% endif %}
+
+    <section class="card user-module api-workspace" id="user-results-section" data-user-module hidden>
+      <div class="api-shell-panel">
+        <div class="api-hero-row">
+          <div>
+            <h1 data-i18n="modelManagement">模型管理</h1>
+          </div>
+        </div>
+
+        <div class="api-config-card" id="user-results-api-config-card">
+          <div class="api-provider-grid" aria-label="AI 模型列表">
+            {% set gemini_token = namespace(detail=None) %}
+            {% set azure_token = namespace(detail=None) %}
+            {% set deepseek_token = namespace(detail=None) %}
+            {% for item in current_api_key_details or [] %}
+              {% if item.key == 'gemini' %}
+                {% set gemini_token.detail = item %}
+              {% elif item.key == 'azure' %}
+                {% set azure_token.detail = item %}
+              {% elif item.key == 'deepseek' %}
+                {% set deepseek_token.detail = item %}
+              {% endif %}
+            {% endfor %}
+            <div class="api-provider-card api-provider-gemini">
+              <div class="api-provider-logo" aria-hidden="true">
+                <svg viewBox="0 0 48 48">
+                  <defs><linearGradient id="gemini-logo-gradient" x1="9" y1="32" x2="39" y2="13" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#d84fc4"></stop><stop offset=".44" stop-color="#5d70ff"></stop><stop offset="1" stop-color="#2db7ff"></stop></linearGradient></defs>
+                  <path fill="url(#gemini-logo-gradient)" d="M24 3.8c2.9 11.2 8.7 17 20 20-11.3 3-17.1 8.8-20 20-2.9-11.2-8.7-17-20-20 11.3-3 17.1-8.8 20-20z"></path>
+                </svg>
+              </div>
+              <div class="api-provider-head">
+                <div>
+                  <h3 class="api-provider-name">Gemini</h3>
+                </div>
+                <span class="api-model-count" data-i18n="modelCount" data-i18n-vars='{"count":2}'>2 个模型</span>
+              </div>
+              <div class="api-model-configs">
+                <div class="api-model-pill-row">
+                  <button class="api-model-pill" type="button" data-api-model-option data-model-value="gemini-3.5-flash">Gemini 3.5 Flash + 3.1 Pro</button>
+                </div>
+                <div class="api-model-key-row">
+                  <span class="api-model-inline-state" data-api-model-state data-key-scope="gemini" data-i18n="notTested">未测试</span>
+                  <div class="api-model-key-placeholder" aria-hidden="true"></div>
+                  <button class="api-model-test" type="button" data-api-model-test data-provider-test="gemini" data-i18n="testApi">测试 API</button>
+                </div>
+                <div class="api-token-quota" data-api-token-quota data-provider="gemini" data-token-usage="{{ gemini_token.detail.token_daily_total_value if gemini_token.detail else 0 }}" data-token-limit="{{ gemini_token.detail.token_daily_limit_value if gemini_token.detail else 0 }}">
+                  <div class="api-token-quota-head">
+                    <div class="api-token-quota-title"><span data-i18n="tokenDailyRemaining">Token今日剩余用量</span><span class="api-token-quota-help" title="Token 表示 AI 模型处理任务时消耗的计算单位。">i</span></div>
+                    <span class="api-token-quota-amount" data-token-quota-amount>0/0 Tokens</span>
+                    <span class="api-token-quota-percent" data-token-quota-percent>0%</span>
+                  </div>
+                  <div class="api-token-quota-track" aria-hidden="true">
+                    <div class="api-token-quota-fill" data-token-quota-fill></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="api-provider-card api-provider-azure">
+              <div class="api-provider-logo" aria-hidden="true">
+                <img src="{{ url_for('static', filename='chatgpt-square-logo.png', v='160px') }}" alt="">
+              </div>
+              <div class="api-provider-head">
+                <div>
+                  <h3 class="api-provider-name">GPT（Azure）</h3>
+                </div>
+                <span class="api-model-count" data-i18n="modelCount" data-i18n-vars='{"count":2}'>2 个模型</span>
+              </div>
+              <div class="api-model-configs">
+                <div class="api-model-pill-row">
+                  <button class="api-model-pill" type="button" data-api-model-option data-model-value="gpt-5.4-mini">GPT-5.4 mini + GPT-5.5</button>
+                </div>
+                <div class="api-model-key-row">
+                  <span class="api-model-inline-state" data-api-model-state data-key-scope="azure" data-i18n="notTested">未测试</span>
+                  <div class="api-model-key-placeholder" aria-hidden="true"></div>
+                  <button class="api-model-test" type="button" data-api-model-test data-provider-test="azure" data-i18n="testApi">测试 API</button>
+                </div>
+                <div class="api-token-quota" data-api-token-quota data-provider="azure" data-token-usage="{{ azure_token.detail.token_daily_total_value if azure_token.detail else 0 }}" data-token-limit="{{ azure_token.detail.token_daily_limit_value if azure_token.detail else 0 }}">
+                  <div class="api-token-quota-head">
+                    <div class="api-token-quota-title"><span data-i18n="tokenDailyRemaining">Token今日剩余用量</span><span class="api-token-quota-help" title="Token 表示 AI 模型处理任务时消耗的计算单位。">i</span></div>
+                    <span class="api-token-quota-amount" data-token-quota-amount>0/0 Tokens</span>
+                    <span class="api-token-quota-percent" data-token-quota-percent>0%</span>
+                  </div>
+                  <div class="api-token-quota-track" aria-hidden="true">
+                    <div class="api-token-quota-fill" data-token-quota-fill></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="api-provider-card api-provider-deepseek">
+              <div class="api-provider-logo" aria-hidden="true">
+                <img src="{{ url_for('static', filename='deepseek-square-logo.png', v='160px') }}" alt="">
+              </div>
+              <div class="api-provider-head">
+                <div>
+                  <h3 class="api-provider-name">DeepSeek</h3>
+                  <div class="api-provider-url">https://api.deepseek.com/chat/completions</div>
+                </div>
+                <span class="api-model-count" data-i18n="modelCount" data-i18n-vars='{"count":1}'>1 个模型</span>
+              </div>
+              <div class="api-model-configs">
+                <div class="api-model-pill-row">
+                  <button class="api-model-pill" type="button" data-api-model-option data-model-value="deepseek-v4-flash">DeepSeek V4 Flash</button>
+                </div>
+                <div class="api-model-key-row">
+                  <span class="api-model-inline-state" data-api-model-state data-model-value="deepseek-v4-flash" data-i18n="notTested">未测试</span>
+                  <div class="api-model-key-shell">
+                    <input class="api-model-key secret-input is-masked" type="text" data-api-model-key data-model-value="deepseek-v4-flash" placeholder="DeepSeek API Key" autocomplete="off" data-lpignore="true" data-1p-ignore>
+                    <button class="api-model-eye" type="button" data-api-model-show-key data-model-value="deepseek-v4-flash" aria-label="查看 DeepSeek API Key" aria-pressed="false" data-i18n-attr="aria-label:viewDeepSeekApiKey">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"></path><circle cx="12" cy="12" r="2.5"></circle></svg>
+                    </button>
+                  </div>
+                  <button class="api-model-test" type="button" data-api-model-test data-model-value="deepseek-v4-flash" data-i18n="testApi">测试 API</button>
+                </div>
+                <div class="api-token-quota" data-api-token-quota data-provider="deepseek" data-token-usage="{{ deepseek_token.detail.token_daily_total_value if deepseek_token.detail else 0 }}" data-token-limit="{{ deepseek_token.detail.token_daily_limit_value if deepseek_token.detail else 0 }}">
+                  <div class="api-token-quota-head">
+                    <div class="api-token-quota-title"><span data-i18n="tokenDailyRemaining">Token今日剩余用量</span><span class="api-token-quota-help" title="Token 表示 AI 模型处理任务时消耗的计算单位。">i</span></div>
+                    <span class="api-token-quota-amount" data-token-quota-amount>0/0 Tokens</span>
+                    <span class="api-token-quota-percent" data-token-quota-percent>0%</span>
+                  </div>
+                  <div class="api-token-quota-track" aria-hidden="true">
+                    <div class="api-token-quota-fill" data-token-quota-fill></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="api-provider-card api-provider-deepseek api-provider-custom">
+              <div class="api-provider-logo" aria-hidden="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="4" y="4" width="16" height="16" rx="4"></rect>
+                  <path d="M8 12h8"></path>
+                  <path d="M12 8v8"></path>
+                  <path d="M7 7l2 2"></path>
+                  <path d="M17 7l-2 2"></path>
+                  <path d="M7 17l2-2"></path>
+                  <path d="M17 17l-2-2"></path>
+                </svg>
+              </div>
+              <div class="api-provider-head">
+                <div>
+                  <h3 class="api-provider-name" data-i18n="customModel">自定义模型</h3>
+                </div>
+                <span class="api-model-count" data-i18n="modelCount" data-i18n-vars='{"count":1}'>1 个模型</span>
+              </div>
+              <div class="api-model-configs">
+                <div class="api-model-pill-row">
+                  <button class="api-model-pill" type="button" data-api-model-option data-model-value="custom-model" data-i18n="customModel">自定义模型</button>
+                </div>
+                <div class="api-model-key-row api-custom-grid">
+                  <span class="api-model-inline-state" data-api-model-state data-model-value="custom-model" data-i18n="notTested">未测试</span>
+                  <div class="api-model-key-shell">
+                    <input class="api-model-key secret-input is-masked" type="text" data-api-model-key data-model-value="custom-model" placeholder="Custom API Key" autocomplete="off" data-lpignore="true" data-1p-ignore data-i18n-attr="placeholder:customApiKeyPlaceholder">
+                    <button class="api-model-eye" type="button" data-api-model-show-key data-model-value="custom-model" aria-label="查看自定义模型 API Key" aria-pressed="false" data-i18n-attr="aria-label:viewCustomApiKey">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"></path><circle cx="12" cy="12" r="2.5"></circle></svg>
+                    </button>
+                  </div>
+                  <button class="api-model-test" type="button" data-api-model-test data-model-value="custom-model" data-i18n="testApi">测试 API</button>
+                </div>
+                <div class="api-model-key-row api-custom-grid api-custom-url-row">
+                  <label class="api-custom-field">
+                    <input class="api-model-key" type="url" data-custom-api-url data-model-value="custom-model" placeholder="API URL" autocomplete="off" data-i18n-attr="placeholder:apiUrlPlaceholder">
+                  </label>
+                  <label class="api-custom-field api-custom-model-field">
+                    <input class="api-model-key" type="text" data-custom-api-model data-model-value="custom-model" placeholder="模型名称" autocomplete="off" data-i18n-attr="placeholder:modelNamePlaceholder">
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <select id="user-llm-model-select" class="api-select" aria-label="LLM Model" hidden>
+            <option value="gpt-5.4-mini" data-provider="azure" data-api-url="https://artus2openai.openai.azure.com/openai/deployments/gpt-5.4-mini-4d5f5b25d908-gloria/chat/completions?api-version=2025-04-01-preview">GPT-5.4 mini + GPT-5.5</option>
+            <option value="gemini-3.5-flash" data-provider="gemini" data-api-url="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions">Gemini 3.5 Flash + 3.1 Pro</option>
+            <option value="deepseek-v4-flash" data-provider="deepseek" data-api-url="https://api.deepseek.com/chat/completions">DeepSeek V4 Flash</option>
+            <option value="custom-model" data-provider="custom" data-api-url="" data-i18n="customModel">自定义模型</option>
+          </select>
+
+          <div class="api-actions-row">
+            <div class="api-config-actions">
+              <button class="btn create-next-btn" type="button" id="add-custom-model-button" data-i18n="addCustomModel">新增自定义模型</button>
+              <button class="btn create-next-btn" type="button" id="user-survey-api-save" data-i18n="saveConfig">保存配置</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card user-module system-settings-shell project-source-section" id="user-export-section" data-user-module hidden>
+      <div class="system-settings-panel">
+        <div class="system-settings-head">
+          <div>
+            <h1 data-i18n="targetSearchUrl">目标搜索网址</h1>
+            <p data-i18n="targetSearchUrlSubtitle">列表为空时搜索全网</p>
+          </div>
+          <div class="project-source-actions">
+            <button class="project-source-ghost" type="button" id="project-source-upload">
+              <span aria-hidden="true">⇧</span><span data-i18n="restoreDefault">恢复默认</span>
+            </button>
+            <button class="project-source-primary" type="button" id="project-source-focus-add" data-i18n="saveSettings">保存设置</button>
+          </div>
+        </div>
+
+        <div class="project-source-shell">
+          <div class="project-source-tabs" role="tablist" aria-label="目标网址国家" data-i18n-attr="aria-label:targetWebsiteCountries">
+            <button class="project-source-tab is-active" type="button" data-project-country="jp" role="tab" aria-selected="true" data-i18n="countryJapan">日本</button>
+            <button class="project-source-tab" type="button" data-project-country="fr" role="tab" aria-selected="false" data-i18n="countryFrance">法国</button>
+            <button class="project-source-tab" type="button" data-project-country="de" role="tab" aria-selected="false" data-i18n="countryGermany">德国</button>
+            <button class="project-source-tab" type="button" data-project-country="es" role="tab" aria-selected="false" data-i18n="countrySpain">西班牙</button>
+            <button class="project-source-tab" type="button" data-project-country="it" role="tab" aria-selected="false" data-i18n="countryItaly">意大利</button>
+            <button class="project-source-tab" type="button" data-project-country="gb" role="tab" aria-selected="false" data-i18n="countryUnitedKingdom">英国</button>
+            <button class="project-source-tab" type="button" data-project-country="us" role="tab" aria-selected="false" data-i18n="countryUnitedStates">美国</button>
+            <button class="project-source-tab" type="button" data-project-country="br" role="tab" aria-selected="false" data-i18n="countryBrazil">巴西</button>
+            <button class="project-source-tab" type="button" data-project-country="mx" role="tab" aria-selected="false" data-i18n="countryMexico">墨西哥</button>
+            <button class="project-source-tab" type="button" data-project-country="nl" role="tab" aria-selected="false" data-i18n="countryNetherlands">荷兰</button>
+            <button class="project-source-tab" type="button" data-project-country="pl" role="tab" aria-selected="false" data-i18n="countryPoland">波兰</button>
+            <button class="project-source-tab" type="button" data-project-country="my" role="tab" aria-selected="false" data-i18n="countryMalaysia">马来西亚</button>
+            <button class="project-source-tab" type="button" data-project-country="sg" role="tab" aria-selected="false" data-i18n="countrySingapore">新加坡</button>
+            <button class="project-source-tab" type="button" data-project-country="vn" role="tab" aria-selected="false" data-i18n="countryVietnam">越南</button>
+            <button class="project-source-tab" type="button" data-project-country="kr" role="tab" aria-selected="false" data-i18n="countrySouthKorea">韩国</button>
+            <button class="project-source-tab" type="button" data-project-country="au" role="tab" aria-selected="false" data-i18n="countryAustralia">澳大利亚</button>
+            <button class="project-source-tab" type="button" data-project-country="tr" role="tab" aria-selected="false" data-i18n="countryTurkey">土耳其</button>
+            <button class="project-source-tab" type="button" data-project-country="cn" role="tab" aria-selected="false" data-i18n="countryChina">中国</button>
+            <button class="project-source-tab" type="button" data-project-country="id" role="tab" aria-selected="false" data-i18n="countryIndonesia">印度尼西亚</button>
+            <button class="project-source-tab" type="button" data-project-country="th" role="tab" aria-selected="false" data-i18n="countryThailand">泰国</button>
+            <button class="project-source-tab" type="button" data-project-country="ph" role="tab" aria-selected="false" data-i18n="countryPhilippines">菲律宾</button>
+          </div>
+
+          <div class="project-source-card">
+            <div class="project-source-card-head"><span id="project-source-card-title">日本的目标搜索网址</span>（<span id="project-source-count">5</span>）</div>
+            <div class="project-source-table-wrap">
+              <table class="project-source-table">
+                <thead>
+                  <tr>
+                    <th class="project-source-url-col"><span data-i18n="url">网址</span><span id="project-source-url-count-label">（0条网址）</span><input type="search" id="project-source-search" placeholder="搜索网址或描述" aria-label="搜索网址或描述" data-i18n-attr="placeholder:searchWebsite;aria-label:searchWebsite"></th>
+                    <th class="project-source-desc-col" data-i18n="websiteDescription">网站描述</th>
+                    <th class="project-source-action-col" data-i18n="actions">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="project-source-list">
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="project-source-form-card" id="project-source-add-card">
+            <div class="project-source-form-title" data-i18n="addWebsite">添加网址</div>
+            <div class="project-source-input-row">
+              <input id="project-source-input" class="hidden" type="url" placeholder="请输入网址，如：https://www.example.com" data-i18n-attr="placeholder:projectSourceInputPlaceholder">
+              <textarea id="project-source-batch-input" placeholder="可以输入单个网站或多个网站，如：https://www.example.com。输入多个网站时，用逗号或换行分隔这些网站" data-i18n-attr="placeholder:projectSourceBatchPlaceholder"></textarea>
+              <button class="project-source-primary project-source-add-btn" type="button" id="project-source-add" data-i18n="addWebsiteWithPlus">+ 添加网址</button>
+            </div>
+            <span class="feedback project-source-feedback is-neutral" id="user-export-feedback"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card user-module create-task-page" id="user-anomaly-section" data-user-module hidden
+      data-nps-view="{{ url_for('api_workspace_nps', country_code=selected_country_code) }}"
+      data-nps-style="{{ workspace_asset('nps.css') }}" data-nps-script="{{ workspace_asset('nps.js') }}">
+      <div class="create-shell nps-loading">
+        <div class="create-heading"><h1 data-i18n="anomalyNav">NPS 归因分析</h1></div>
+        <div class="gx-skeleton" aria-hidden="true"><i></i><i></i><i></i></div>
+        <p class="nps-load-status" role="status" data-i18n="npsLoading">正在打开归因分析…</p>
+        <button class="mini-btn" type="button" data-load-nps data-i18n="npsReload" hidden>重新加载</button>
+      </div>
+    </section>
+  </div>
+
+
+  <script>
+    (function () {
+      var currentUserRole = {{ (current_user_role or 'user')|tojson }};
+      var adminOnlyModules = {
+        'user-email-settings-section': true,
+        'user-email-template-section': true
+      };
+      function showFallbackModule(targetId) {
+        var safeTargetId = targetId === 'user-range-section' ? 'user-home-section' : targetId;
+        var blocked = currentUserRole !== 'admin' && adminOnlyModules[safeTargetId];
+        if (safeTargetId === 'user-email-settings-section' || safeTargetId === 'user-email-template-section') {
+          blocked = true;
+        }
+        if (safeTargetId === 'user-system-settings-section') {
+          blocked = currentUserRole !== 'admin' && currentUserRole !== 'power_user';
+        }
+        if (blocked) {
+          try {
+            window.localStorage.setItem('marketNewsPermissionDenied', '1');
+            window.localStorage.removeItem('marketNewsUserActiveModuleV2');
+          } catch (error) {}
+          safeTargetId = 'user-home-section';
+        }
+        var requestedTarget = document.getElementById(safeTargetId);
+        if (!requestedTarget) return;
+        var inlineTarget = requestedTarget.matches && !requestedTarget.matches('[data-user-module]') ? requestedTarget : null;
+        var host = inlineTarget ? inlineTarget.closest('[data-user-module]') : requestedTarget;
+        if (!host || !host.matches || !host.matches('[data-user-module]')) return;
+        var sections = document.querySelectorAll('[data-user-module]');
+        sections.forEach(function (section) {
+          var active = section === host;
+          section.hidden = !active;
+          section.classList.toggle('is-active', active);
+        });
+        var navButtons = document.querySelectorAll('.app-sidebar .js-user-nav[data-target]');
+        var activeNavTargetId = inlineTarget ? inlineTarget.id : host.id;
+        navButtons.forEach(function (button) {
+          var active = button.getAttribute('data-target') === activeNavTargetId;
+          button.classList.toggle('is-active', active);
+          if (active) button.setAttribute('aria-current', 'page');
+          else button.removeAttribute('aria-current');
+        });
+        if (window.history && window.history.replaceState) {
+          if (host.id === 'user-home-section') {
+            var url = new URL(window.location.href);
+            url.searchParams.delete('task_id');
+            url.searchParams.delete('view');
+            url.hash = (window.readableModuleHashes || {})['user-home-section'] || 'user-home-section';
+            window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+          } else {
+            var hostUrl = new URL(window.location.href);
+            hostUrl.hash = (window.readableModuleHashes || {})[host.id] || host.id;
+            window.history.replaceState(null, '', hostUrl.pathname + hostUrl.search + hostUrl.hash);
+          }
+        }
+        if (inlineTarget && inlineTarget.scrollIntoView) {
+          inlineTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }
+
+      document.addEventListener('click', function (event) {
+        var button = event.target && event.target.closest ? event.target.closest('.js-user-nav[data-target]') : null;
+        if (!button) return;
+        var targetId = button.getAttribute('data-target');
+        if (!targetId) return;
+        if (targetId === 'user-create-running-section') return;
+        if (!document.getElementById(targetId)) return;
+        if (typeof window.__marketNewsPrimaryNavReady === 'function' && window.__marketNewsPrimaryNavReady()) return;
+        event.preventDefault();
+        showFallbackModule(targetId);
+      });
+    }());
+  </script>
+</body>
+</html>
+
+
+
+
+
+
+

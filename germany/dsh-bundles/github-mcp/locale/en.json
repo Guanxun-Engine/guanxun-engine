@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "GitHub MCP connection",
+    "description": "Connects the GitHub MCP server (npx @modelcontextprotocol/server-github) so the agent can search repos, issues and pull requests. Set GITHUB_PERSONAL_ACCESS_TOKEN before launching DSH to raise rate limits and access private repos.",
+    "detail": "docs/DETAIL.md"
+  }
+}
