@@ -69,7 +69,8 @@
         <div class="nps-params">
           <div class="nps-param">
             <label for="anomaly-min-gap"><span data-i18n="npsThreshold">指标变化阈值（pt）</span><span class="nps-help" tabindex="0" data-tip="用于筛选推荐项。同组至少 20 项且设为 2 pt 或以下时，本期按 2 pt、长线按 2.5 pt。">?</span></label>
-            <input id="anomaly-min-gap" name="min_gap" type="number" step="0.1" min="0.1" value="2.0">
+            <input id="anomaly-min-gap" name="min_gap" type="number" step="0.1" min="0.1" value="2.0" list="focus-thresholds">
+            <datalist id="focus-thresholds"><option value="2.5">常规筛选</option><option value="2">扩展筛选</option></datalist>
           </div>
           <div class="nps-param">
             <label for="anomaly-min-segment-gap"><span data-i18n="npsSegmentThreshold">人群差异阈值（pt）</span><span class="nps-help" tabindex="0" data-tip="同一平台和指标的人群变化差达到阈值，才列入「地区与人群对照」。">?</span></label>
@@ -328,6 +329,9 @@
       <span class="nps-report-option"><label><input id="anomaly-toggle-evidence" type="checkbox" role="switch"><span class="nps-track" aria-hidden="true"></span>展开全部引用</label></span>
       <div class="nps-draft-actions">
         <button class="nps-btn primary" type="button" id="anomaly-copy-feishu"><span data-i18n="npsCopy">复制到飞书</span></button>
+        {% if feishu_publish_enabled %}
+        <button type="button" class="nps-btn" id="focus-feishu-draft">生成飞书草稿</button>
+        {% endif %}
         <details class="nps-menu" id="nps-export-menu">
           <summary class="nps-btn"><span data-i18n="npsExport">导出</span></summary>
           <div class="nps-menu-list">
@@ -353,6 +357,12 @@
     </div>
     <div id="anomaly-action-note" role="status"></div>
     <div class="nps-legend" id="anomaly-legend" hidden></div>
+    <div class="nps-focus-options">
+      <span>交付前请复核归因、政策关联和原声出处。</span>
+      <label><input type="checkbox" id="focus-peers" checked> 大表显示竞品对比</label>
+      <label><input type="checkbox" id="focus-quotes"> 原声重点标色</label>
+      <small>仅影响大表预览和飞书复制</small>
+    </div>
     <div id="ir-review" hidden>
       <div class="ir-bar">
         <button type="button" id="ir-status" aria-expanded="false" aria-controls="ir-issues"></button>

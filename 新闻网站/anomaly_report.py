@@ -39,6 +39,7 @@ import platform_attribution
 import metric_review
 import news_recall
 import deep_dive
+import report_focus
 import new_brand
 import verbatim_reader
 import evidence_rag
@@ -2015,7 +2016,7 @@ def summary_context(summary,deep):
     if nps.get('prev') is None or nps.get('curr') is None or not nps.get('curr_period'):
         return summary
     sample = f"，n={nps['n_prev']}→{nps['n_curr']}" if nps.get('n_prev') and nps.get('n_curr') else ''
-    significance = ('，达到显著水平' if nps.get('significant') else '，未达显著水平') if nps.get('z') is not None else '，显著性待核'
+    significance = '，达到显著水平' if nps.get('significant') else ''
     lead = (f"{platform['platform']} · {metric_review.scope(nps)}　NPS {nps['prev']:.1f} → {nps['curr']:.1f}"
             f"（{nps['curr']-nps['prev']:+.1f}pt{sample}{significance}）。")
     return lead + ('\n'+summary if summary else '')
@@ -2326,7 +2327,6 @@ def generate_anomaly_report(
         if progress_callback is not None:
             progress_callback({'phase': 'write', 'completed': 0, 'total': len(synthesis_brands)})
         with ThreadPoolExecutor(max_workers=min(6, len(synthesis_brands) + 1)) as executor:
-            summary_future = executor.submit(copy_context().run, summarize)
             futures = [executor.submit(copy_context().run, synthesize, brand) for brand in synthesis_brands]
             for done, future in enumerate(as_completed(futures), start=1):
                 found_claims, found_headlines, exc = future.result()
@@ -2335,18 +2335,24 @@ def generate_anomaly_report(
                 failed_synthesis += exc is not None
                 if progress_callback is not None:
                     progress_callback({'phase': 'write', 'completed': done, 'total': len(futures), 'message': f'正在撰写平台归因（{done}/{len(futures)}）'})
-            platform_summary = summary_future.result()
     stats['claim_group_count'] = sum(len(groups) for groups in group_requests.values())
     stats['claim_written_count'] = len(claims)
     stats['headline_written_count'] = len(headlines)
     stats['claim_failed_platform_count'] = failed_synthesis
     stats['platform_summary'] = platform_summary
-    briefs = platform_attribution.compose(sections, attribution_cards, quotes, claims, headlines)
+    # Keep the parser usable for internal reviews, but don't turn a hedge into a claim.
+    held = {gid: value for gid, value in claims.items() if report_focus.UNCERTAIN.search(value)}
+    client_claims = {gid: value for gid, value in claims.items() if gid not in held}
+    headlines = {key: value for key, value in headlines.items() if not report_focus.UNCERTAIN.search(str(value))}
+    brand_of = {group['group_id']: brand for brand, groups in group_requests.items() for group in groups}
+    stats['claims_for_review'] = [{'platform': brand_of.get(gid, ''), 'text': value} for gid, value in held.items()]
+    briefs = platform_attribution.compose(sections, attribution_cards, quotes, client_claims, headlines)
     case_library.attach_checks(briefs,cross)
     case_library.apply_profile(briefs,template_profile)
     briefs = align_evidence(review_briefs(briefs,field_end_text,field_start_text),field_start_text,field_end_text)
     import survey_bridge
-    survey_bridge.integrate(run,briefs,country_code,synthesis_fn,stats,_rebuild_line,progress=progress_callback)
+    survey_bridge.integrate(run,briefs,country_code,synthesis_fn,stats,_rebuild_line,progress=progress_callback,screen=call_api)
+    stats['claims_for_review'] += report_focus.clean_briefs(briefs,_rebuild_line,platform_attribution.brief_text)
     stats['question_lead_groups'] = news_recall.review_queue(
         dedupe_rows(rows), targets, country_code, field_start_text, field_end_text, briefs, previous_wave_start)
     run = {**run, 'writing_cases': writing_pool}
@@ -2367,6 +2373,10 @@ def generate_anomaly_report(
         stats['deep_synthesis'] = (deep or {}).get('synthesis_stats',{})
     except Exception as exc:  # 大表出错不影响归因总表
         stats['deep_dive_error'] = f'{exc.__class__.__name__}: {exc}'
+    # Only ask for a second summary if the final evidence review has no usable findings.
+    platform_summary = report_focus.highlights(deep)
+    if not platform_summary and synthesis_brands:
+        platform_summary = report_focus.client_copy(summarize())
     platform_summary = summary_context(platform_summary,deep)
     stats['platform_summary'] = platform_summary
     attribution_targets = {
@@ -4327,7 +4337,7 @@ def deep_dive_word_blocks(deep: dict[str, Any] | None, link_id: Callable[[str], 
         target.append(_heading(f"✅{short}{'-' + market if market else ''}（{'新品牌' if block.get('first') else '上期无数据'}）", 2, toc))
         lines = new_brand.summary_lines(block)
         target.extend(_p(line, bold=index == 0) for index, line in enumerate(lines))
-        target.append(_p(f"上期没有 {short} 的数据，这里只和 {_short_brand(block['client'])} 比 {block['period']} 同期，不代表季度涨跌。", 'meta'))
+        target.append(_p(f"上期没有 {short} 的数据，这里只和 {_short_brand(block['client'])} 比 {block['period']} 同期。", 'meta'))
         if block.get('rows'):
             target.append(_deep_table(block, deep, link_id, images, media))
     for index, topic in enumerate((deep.get('topics') or []) if want('topics') else [], 1):
@@ -4455,53 +4465,29 @@ def write_word_report(path: Path, run: dict[str, Any], anomalies: list[dict[str,
 
     field_end_date = parse_date(run.get('field_end'))
 
-    def predates_fieldwork(card: dict[str, Any]) -> bool:
-        published = parse_date(card.get('published_at'))
-        effective = parse_date(card.get('effective_date')) or parse_date(card.get('event_date'))
-        during_fieldwork = field_start_date and field_end_date and effective and field_start_date <= effective <= field_end_date
-        return bool(field_start_date and published and published < field_start_date and not during_fieldwork)
-
     def evidence_block(card: dict[str, Any], *, targets_text: str = '') -> None:
         """一条新闻的完整信息：事实、对应指标、新闻内容、与指标的关系、原文链接。"""
         parts.append(news_summary.word_paragraph_with_runs([
             {'text': f"【{card['role_label']}】", 'bold': True},
             {'text': card_line(card)},
         ], style='bullet'))
-        if card.get('after_fieldwork'):
-            parts.append(_styled('EvidenceBody', [{'text': '时间提示：', 'bold': True, 'color': 'B45309'}, {'text': card.get('role_reason') or AFTER_FIELD_LABEL, 'color': 'B45309'}]))
-        elif predates_fieldwork(card):
-            # 早于本期访问期的新闻只能当背景：影响是否延续到本期要另外核对，不能直接解释两期之间的变化
-            parts.append(_styled('EvidenceBody', [{'text': '时间提示：', 'bold': True, 'color': 'B45309'}, {'text': f"发布于本期访问期（{field_start_date.isoformat()} 起）之前，只能作背景；用它解释两期变化前，请核对影响是否延续到本期。", 'color': 'B45309'}]))
-        if card['role'] in {'review', 'contradict', 'support'}:
-            parts.append(_styled('EvidenceBody', [{'text': '证明效力：', 'bold': True}, {'text': platform_attribution._card_proof_note(card)}]))
         if targets_text:
             parts.append(_styled('EvidenceBody', [{'text': '对应指标：', 'bold': True}, {'text': targets_text}]))
         if card.get('news_detail'):
             parts.append(_styled('EvidenceBody', [{'text': '新闻内容：', 'bold': True}, {'text': card['news_detail']}]))
         elif card.get('excerpt'):
             parts.append(_styled('EvidenceBody', [{'text': '原文摘录：', 'bold': True}, {'text': card['excerpt']}]))
-        if card.get('mechanism'):
-            parts.append(_styled('EvidenceBody', [{'text': '与指标的关系：', 'bold': True}, {'text': card['mechanism']}]))
+        relation = report_focus.client_copy(card.get('mechanism'))
+        if relation:
+            parts.append(_styled('EvidenceBody', [{'text': '与指标的关系：', 'bold': True}, {'text': relation}]))
         if card.get('url'):
             parts.append(_link_paragraph(card.get('title') or card['url'], link_id(card['url'])))
 
     # 阅读说明放在正文最前面：去重精简，突出核心口径与异常提示，不堆叠长串小字
-    parts.append(_heading('阅读说明', 1, toc))
-    intro = '新闻只用于说明可能的业务机制，不能证明因果；指标变化是否显著以 QC 数据和显著性检验为准。'
     if run.get('platform_briefs'):
-        intro += ' 表中 [+] 上升（绿）、[-] 下降（红）、[=] 持平，pt 为百分点；括号内灰色斜体为依据（官方/媒体/链接可点开原文，详情见文末附录及 Excel“证据卡”）。'
-    parts.append(_p(intro, 'meta'))
-    early_cards = {
-        c.get('url') for c in (run.get('attribution_evidence') or [])
-        if c.get('role') in {'main', 'support'} and predates_fieldwork(c)
-    }
-    raw_notices = []
-    if early_cards:
-        raw_notices.append(f'归因采用的新闻中有 {len(early_cards)} 条发布于本期访问期（{field_start_date.isoformat()} 起）之前，仅作背景参考。')
-    raw_notices.extend(list(run.get('warnings') or []) + list((run.get('deep_dive') or {}).get('warnings') or []))
-    notices = list(dict.fromkeys(str(w).strip() for w in raw_notices if str(w).strip()))
-    if early_cards:
-        parts.append(_p(raw_notices[0], 'meta'))
+        parts.append(_heading('阅读说明', 1, toc))
+        intro = '表中 [+] 上升（绿）、[-] 下降（红）、[=] 持平，pt 为百分点；括号内灰色斜体为依据（官方/媒体/链接可点开原文，详情见文末附录及 Excel“证据卡”）。'
+        parts.append(_p(intro, 'meta'))
     attribution_targets = run.get('attribution_targets') or {}
     attribution_evidence = run.get('attribution_evidence') or []
     role_order = {'main': 0, 'support': 1, 'contradict': 2, 'review': 3}
@@ -4563,7 +4549,7 @@ def write_word_report(path: Path, run: dict[str, Any], anomalies: list[dict[str,
         for c in notable[:MAX_COMPARISONS_IN_WORD]:
             parts.append(_label_line(f"{c['brand']} {c['label']} · {c['period']}", c['values'] + f"。组间变化幅度最大相差 {c['spread']:g} pt。"))
             for ref in c['references']:
-                parts.append(_p('原文提到该组，实际覆盖范围待核实：' + ref))
+                parts.append(_p('原文提到该组：' + ref))
         rest = len(comparisons) - min(len(notable), MAX_COMPARISONS_IN_WORD)
         if notable and rest > 0:
             parts.append(_p(f'这里只列组间差异不小于 {min_spread:g} pt 或有新闻提到该分组的对照，按差异从大到小排列；其余 {rest} 组见 Excel“地区与人群对照”表。', 'meta'))
@@ -4581,7 +4567,7 @@ def write_word_report(path: Path, run: dict[str, Any], anomalies: list[dict[str,
             parts.append(news_summary.word_paragraph_with_runs([
                 {'text': f"{anomaly['anomaly_id']} {anomaly['title']}", 'bold': True},
             ], style='bullet'))
-            parts.append(_p(f"可能相关（{best['role_label']}）：{card_line(best)}", 'meta'))
+            parts.append(_p(f"{best['role_label']}：{card_line(best)}", 'meta'))
 
     for anomaly_type in ('broad_shift', 'cross_brand', 'within_brand', 'segment'):
         # 没有任何新闻的类型不单独起一节，这些现象统一列在“未找到新闻解释的现象”
@@ -4595,7 +4581,6 @@ def write_word_report(path: Path, run: dict[str, Any], anomalies: list[dict[str,
             parts.append(_label_line('现象', phenomenon_wording(anomaly)))
             for item in anomaly.get('items') or []:
                 parts.append(_p(change_text(item), 'bullet'))
-            parts.append(_label_line('假设机制', '；'.join(anomaly.get('hypotheses') or []) or '无'))
             usable = [card for card in anomaly_cards if card['role'] in {'main', 'support'}]
             parts.append(_label_line('新闻证据', f'{len(usable)} 条'))
             for card in usable[:MAX_CARDS_PER_ANOMALY]:
@@ -4613,12 +4598,6 @@ def write_word_report(path: Path, run: dict[str, Any], anomalies: list[dict[str,
                 for card in others[:MAX_OTHER_CARDS]
             ]
             parts.append(_label_line('其他指标印证', '见上方各题变化；' + ('；'.join(corroboration) if corroboration else '没有方向相反或背景类新闻。')))
-            open_questions = [card['open_questions'] for card in usable if card.get('open_questions')]
-            conditions = []
-            if open_questions:
-                conditions.append('待确认：' + '；'.join(dict.fromkeys(open_questions)))
-            conditions.append('需确认 Natural Fall 数据方向一致，并检查分组样本量和题目口径。')
-            parts.append(_label_line('验证条件与局限', ' '.join(conditions)))
 
     if anomalies:
         section('未做新闻匹配的现象' if no_news else '未找到新闻解释的现象')
@@ -4629,7 +4608,7 @@ def write_word_report(path: Path, run: dict[str, Any], anomalies: list[dict[str,
         for anomaly in unexplained:
             parts.append(_p(f"{anomaly['anomaly_id']} {anomaly['title']}", 'bullet'))
             hint = '；'.join(anomaly.get('direction_labels') or [])
-            parts.append(_p(f"建议补充检索方向：{hint}。也可能是题目口径、样本结构或随机波动，需结合 QC 数据判断。", 'meta'))
+            parts.append(_p(f"建议补充检索方向：{hint}。", 'meta'))
 
     if structure_parts:
         parts.append(_heading('附录：人群结构变化', 1, toc))
@@ -5308,7 +5287,7 @@ def write_merged_word_report(path: Path, countries: list[dict[str, Any]]) -> Non
         if c.get('field_start') and c.get('field_estimated'):
             window += '（按季度推定）'
         front.append(_p(f"{c['label']}：数据来源 {c.get('source') or '未记录'}；后一期访问期 {window}", 'meta'))
-    front.append(_p(f"生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M')}。新闻只用于说明可能的业务机制，不能证明因果；各国新闻依据明细见单国报告。", 'meta'))
+    front.append(_p(f"生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M')}。各国新闻依据明细见单国报告。", 'meta'))
     parts: list[str] = []
     numerals = '一二三四五六七八九十'
     count = 0

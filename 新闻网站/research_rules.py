@@ -103,7 +103,8 @@ def assess(row, facts):
     strength = {'segment':3,'drilldown':4,'quotes':2,'policy':1,'sub_metrics':1}
     if any(d.get('n_prev') is None for d in row.get('drilldown_tables') or []):
         strength['drilldown'] = 2
-    if '生效日未核实' in facts.get('policy','') or '覆盖未核实' in facts.get('policy',''):
+    flagged = any(s.get('unverified') for p in (row.get('columns') or {}).get('policy', []) for s in p)
+    if flagged or '生效日未核实' in facts.get('policy','') or '覆盖未核实' in facts.get('policy',''):
         strength['policy'] = 0
     weights = {k:v for k,v in strength.items() if k in facts}
     options = defaultdict(list)
