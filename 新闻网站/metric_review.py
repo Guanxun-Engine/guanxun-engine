@@ -196,6 +196,13 @@ def check_card(card,items,brand,market=''):
                 topic_extra=''
     known=[x for x in items if topic(x.get('label') or '')]
     hit=[x for x in known if matches(x['label'],fact+' '+topic_extra)]
+    if re.search(r'物流中心|仓储|出货能力|运力|仓库|分拣中心|配送中心|fulfil[l]?ment cent',fact,re.I):
+        for item in items:
+            label = item.get('label','')
+            if re.search('包裹完好|包装完好|无破损', label) and not re.search('破损|损坏|完好|包装保护|破損|damage',fact,re.I):
+                reason = reason or '产能信息未说明包裹保护'
+            if re.search('订单状态|追踪|跟踪|物流可视', label) and not re.search('订单状态|追踪|跟踪|轨迹|物流可视|追跡|tracking',fact,re.I):
+                reason = reason or '产能信息未说明订单追踪'
     c['matched_qids']=[x.get('question_id') for x in hit]
     if known and len(known)==len(items) and not hit and not reason and c.get('role') != 'background':
         reason='与具体题意不符'

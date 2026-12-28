@@ -354,10 +354,15 @@ class EditedExportWebTest(unittest.TestCase):
         self.assertEqual(new_amz_g['evidence_status'], 'missing')
         self.assertEqual(len(saved_run.get('quick_find_rows') or []), 2)
 
-        # Verify updated Word download contains the new evidence
+        # Review-only news remains traceable in the editor, outside the client copy.
+        self.assertIn('次日达', new_tts_g['review_refs'][0]['text'])
+        self.assertEqual(new_tts_g['review_refs'][0]['sources'][0]['url'], 'https://news.example.jp/tts-fast-delivery')
         word_path = anomaly_report.ANOMALY_REPORT_OUTPUT_DIR / qf_res['word_download_url'].split('/')[-1]
         with zipfile.ZipFile(word_path) as archive:
-            self.assertIn('次日达', archive.read('word/document.xml').decode('utf-8'))
+            body = archive.read('word/document.xml').decode('utf-8')
+            self.assertNotIn('次日达', body)
+            self.assertNotIn('待复核材料', body)
+            self.assertIn('TikTok Shop', body)
 
         bad_res = self.client.post('/api/anomaly/quick-find-group', json={'run_id': run_id, 'group_id': 'P9999'})
         self.assertEqual(bad_res.status_code, 400)

@@ -4,6 +4,9 @@ import re
 # Client copy carries no inference and no defensive wording. Any such sentence is dropped whole.
 # 推荐可能性 is a metric name, and 无法确认 / 有待提升 / 暂无物流更新 are respondents' own experiences.
 UNCERTAIN = re.compile(
+    r'或可|或会|也许|大致推断|初步(?:判断|认为|推断)|看似|好像|看起来|猜想|据推断|'
+    r'尚待|待人工核对|尚难判断|无法判断|有待观察|有待核对|不能排除|或与.{1,35}有关|'
+    r'一定程度上|仍需改善|仍需提速|方向一致$|'
     r'(?<!尽)可能(?!性)|或许|大概|似乎|疑似|推测|猜测|有望|或将|有助于|不排除|按常理|'
     r'(?:带动|导致|推动|拉动|促使|使得)[^。；]{0,16}(?:评分|指标|分数|NPS|满意度)|'
     r'待核|待复核|待验证|待观察|需(?:要)?进一步|'
@@ -47,6 +50,35 @@ def clean_briefs(briefs, rebuild, brief_text):
             changed = True
         if changed:
             brief['attribution'] = brief_text(brief['rich'])
+    return held
+
+
+def polish_output(briefs, deep, rebuild, brief_text):
+    """Remove analysis hedges. Preserve the original wording of questions and testimonials."""
+    held = clean_briefs(briefs,rebuild,brief_text)
+    for platform in (deep or {}).get('platforms',[]):
+        for row in platform.get('rows',[]):
+            if row.get('editor_locked') or row.get('manual'):
+                continue
+            cols = row.get('columns') or {}
+            for name in ('performance','attribution','quotes','case','policy','segment','sub_metrics'):
+                if name not in cols:
+                    continue
+                kept = []
+                for paragraph_items in cols[name]:
+                    value = text(paragraph_items)
+                    if name=='performance':
+                        for item in paragraph_items:
+                            item['text']=re.sub(r'[，,]?方向性观察','',item.get('text',''))
+                        if text(paragraph_items):
+                            kept.append(paragraph_items)
+                        continue
+                    analysis = name in ('attribution','segment','sub_metrics') or value.startswith('原声要点')
+                    if value in ('待补','待核实','暂无可核对材料') or (analysis and UNCERTAIN.search(value)):
+                        row.setdefault('internal_review_copy',[]).append(value)
+                        continue
+                    kept.append(paragraph_items)
+                cols[name]=kept
     return held
 
 

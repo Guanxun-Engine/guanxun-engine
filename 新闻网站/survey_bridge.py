@@ -186,6 +186,32 @@ def integrate(run,briefs,market,call,stats,rebuild,only=None,progress=None,*,scr
     except (KeyError,TypeError,ValueError,AttributeError,IndexError,OSError) as exc:
         stats['survey_input_error']=type(exc).__name__
 
+def add_drill_context(line, pack, rebuild):
+    """Keep current-wave responses separate from explanations of change."""
+    from report_focus import client_copy
+    candidates = []
+    for metric in pack['metrics']:
+        for qid, n, label, share in metric.get('drill', []):
+            if not label or not n or n < 50 or not isinstance(share,(float,int)) or not 0 < share <= 100:
+                continue
+            if not metric['gap'] or not re.fullmatch(r'C\d+_\d+',metric['q']) or rc.question(qid)[:-1] != 'D'+metric['q'][1:]:
+                continue
+            candidates.append((abs(metric['gap']),metric,qid,n,label,share))
+    if not candidates or line.get('drill_context'):
+        return False
+    _,metric,qid,n,label,share = max(candidates,key=lambda c:c[0])
+    side = '高分' if metric['gap'] > 0 else '低分'
+    brand = pack['brand']
+    title = metric['label'].replace('[平台]',brand)
+    label = label.replace('[平台]',brand).rstrip('。')
+    note = f'本期「{title}」{side}原因题中，{share:g}% 的作答者选择了“{label}”（n={n}）'
+    prior = client_copy(line.get('claim') or '').rstrip('。')
+    claim = '。'.join(filter(None,[prior,note]))
+    line.update(drill_context=dict(qid=qid,question=metric['q'],n=n,share=share,period=pack['period']),
+                claim=claim,segments=rebuild(line,claim,line.get('refs') or []))
+    return True
+
+
 def _match(run,briefs,market,call,stats,rebuild,only,progress,*,screen=None):
     import deep_dive as dd,platform_attribution as pa,evidence_rag as er
     inputs=run.get('deep_dive_inputs') or {}
@@ -285,9 +311,133 @@ def _match(run,briefs,market,call,stats,rebuild,only,progress,*,screen=None):
         line.update(survey_match=dict(matched=[x['q'] for x in matches],unmatched=missing,previous=line.get('evidence_status')),
                     refs=refs,claim=claim,evidence_status='indirect',evidence_status_label=meta['label'],evidence_badge_class=meta['badge_class'],
                     segments=rebuild(line,claim,refs))
+    stats['drill_context_groups'] = sum(add_drill_context(targets[gid],pack,rebuild) for gid,pack in tasks.items())
     for b in briefs:
         if b.get('rich'):b['attribution']=pa.brief_text(b['rich'])
     stats.update(imported_quote_count=count,survey_full=full,survey_partial=partial,survey_candidates=len(tasks),survey_failed_batches=failed)
+def _off_topic(ref, items):
+    text = ref.get('text') or ''
+    q = ref.get('survey_qid')
+    if q == 'C6_8' and items.get(q,0)>0 and re.search('发货.{0,10}(?:并非总是准确|不准时|经常延误|总是迟)',text):
+        return True
+    if q == 'C6_3' and items.get(q, 0) > 0:
+        return bool(re.search('破损|损坏|摔坏|破裂', text) and not
+                    re.search('(?:破损|损坏).{0,14}(?:少|降低|下降)|(?:不再|没有|避免).{0,5}(?:破损|损坏)', text))
+    if q == 'C2_1' and re.search('搜索|关键词',text) and not re.search('可信|信任|信赖|正规|真伪|假货',text):
+        return True
+    if not q and set(items) & {'H3_1','H3_2','H3_3','C6_3','C6_4'}:
+        if re.search('架空出品|账号被盗|盗号|诈骗',text) and not re.search('发货延迟|出库延误|逾期送达',text):
+            return True
+    return bool(re.search('待复核材料|待人工核对',text) or
+                (ref.get('opposite') and re.search('促销|Prime Day|大促',text,re.I)
+                 and not re.search('包装|破损|追踪|购物流程|新品发现|发现商品',text)
+                 and set(items) <= {'C6_3','C6_4','C8_2','C5_11'}))
+
+
+def _damage_examples(index, brand):
+    # Require physical damage in the same response, not a hypothetical refund.
+    for code,text,_ in index.get(kpi.canonical_brand(brand),[]):
+        if code != 'E4B' or re.search('如果|希望|退款|退货|可能|建议',text):
+            continue
+        sentence = text.split('。')[0]
+        if (len(sentence)<=110 and re.search('包装|包裹|纸箱',sentence)
+                and re.search('被折|擦痕|破损|压坏|破裂|损毁|划痕',sentence)
+                and not re.search('(?:未|没有|避免|防止).{0,6}(?:破损|损毁|压坏|划痕)',sentence)):
+            yield sentence
+
+
+def finalize_briefs(run, briefs, deep, stats, rebuild):
+    """Final scope check after synthesis. Keep descriptive subgroup findings distinct from causes."""
+    import platform_attribution as pa, deep_dive as dd, evidence_rag as er
+    from report_focus import client_copy, text
+    period = next((i.get('curr_period') for i in run.get('kpi_rows',[]) if i.get('curr_period')), '')
+    market = run.get('country_code','')
+    index = None
+    by_group = {}
+    for platform in (deep or {}).get('platforms',[]):
+        for row in platform.get('rows',[]):
+            if row.get('filtered') or row.get('editor_locked'):
+                continue
+            key = (platform.get('platform'), row.get('source_group_id') or row.get('group_id'), row.get('period'))
+            by_group.setdefault(key,[]).append(row)
+    for b in briefs:
+        brand = b.get('platform')
+        for line in b.get('rich',[]):
+            if not line.get('group_id') or not line.get('items') or any(line.get(k) for k in ('manual','added','review_status','scope_checked','editor_locked')):
+                continue
+            items = {i['question_id']:i.get('gap') or 0 for i in line['items'] if i.get('question_id')}
+            refs, rejected = [], []
+            for ref in line.get('refs') or []:
+                (rejected if _off_topic(ref,items) else refs).append(ref)
+            claim = line.get('claim') or ''
+            if rejected:
+                line.setdefault('review_refs',[]).extend(rejected)
+                line['prior_claim'] = claim
+                kept = [x['survey_qid'] for x in refs if x.get('survey_qid')]
+                if line.get('survey_match'):
+                    line['survey_match'].update(matched=kept,unmatched=[q for q in items if q not in kept])
+                # Do not reuse a sentence that combined accepted and rejected evidence.
+                claim = ''
+                if kept and not any(x.get('survey_qid') for x in rejected) and '受访者提到，' in line['prior_claim']:
+                    claim = '受访者提到，'+line['prior_claim'].split('受访者提到，',1)[1]
+                elif kept:
+                    snippets = [re.split('[。；]', x['text'].split('｜')[-1].partition(' ')[-1])[0] for x in refs if x.get('survey_qid')]
+                    claim = '受访者提到，'+'；'.join(x.rstrip('。') for x in snippets if x)
+                if line.get('drill_context') and '。本期「' in line['prior_claim'] and '本期「' not in claim:
+                    claim = (claim+'。' if claim else '')+'本期「'+line['prior_claim'].split('。本期「',1)[1]
+                if not refs:
+                    line['evidence_status']='missing'
+            if not claim and items.get('C6_3',0)<0 and line.get('segment')=='Total' and line.get('horizon')=='current' and run.get('audit_survey') and rc.is_japan(market):
+                if index is None:
+                    raw=dd.load_json((run.get('deep_dive_inputs') or {}).get('verbatim_json')) or {}
+                    index=index_items(raw,market,period)
+                examples = list(dict.fromkeys(_damage_examples(index,brand)))
+                if len(examples)>=2:
+                    refs.extend(dict(text='原声 C6_3｜E4B '+x,sources=[],survey_qid='C6_3') for x in examples[:2])
+                    claim='有受访者反映包装保护不足，收货时出现破损'
+                    line.update(evidence_status='indirect',survey_match=dict(matched=['C6_3'],unmatched=[q for q in items if q!='C6_3'],method='damage_examples'))
+            claim = re.sub(r'(受访者提到，|；)(?:明确说|提到|说(?!明))',r'\1',claim)
+            if '受访者提到，' in claim:
+                intro, voice = claim.split('受访者提到，',1)
+                observation, period_mark, rest = voice.partition('。本期「')
+                observation = re.sub(r'，(?:直接体现|直接对应|直接反映|直接表达了|明确是在说|体现|说明|符合)[^“”「」；。]{2,30}(?=[；。]|$)', '', observation)
+                claim = intro+'受访者提到，'+observation+period_mark+rest
+            if '受访者提到，' in claim:
+                claim = re.sub('，(?:所以)?(?:[^，。；]{0,12})看起来[^。；]*([。；]|$)',r'\1',claim)
+            if line.get('drill_context') and '本期「' not in claim:
+                line['review_drill_context'] = line.pop('drill_context')
+            if not claim and line.get('evidence_status')=='missing':
+                for row in by_group.get((brand,line['group_id'],line.get('period')),[]):
+                    if not set(row.get('qids') or []) & set(items) or row.get('sign')!=line.get('sign'):
+                        continue
+                    notes = (row.get('columns') or {}).get('segment') or []
+                    if notes:
+                        value=client_copy(text(notes[0]).split('，在')[0]).rstrip('。')
+                        if re.search(r'上涨|下滑|上升|下降',value):
+                            value=value.replace('[平台]上的','').replace('[平台]',brand).replace('Kanto 关东','关东').replace('Kinki 关西','关西')
+                            for raw, name in [('Male','男性用户'),('Female','女性用户'),('Others','其他组'),('35+','35岁及以上用户'),('18-24','18–24岁用户'),('25-34','25–34岁用户')]:
+                                if value.startswith(raw+'的'):
+                                    value=name+value[len(raw):]
+                            value=re.sub('。(?=上涨|下滑|上升|下降)','',value)
+                            claim=re.sub(r'^(.+?)的(.+?)(上涨|下滑|上升|下降)([\d.]+pt)$',r'\1中，“\2”评分\3\4',value)
+                            line['descriptive_only']=True
+                            break
+            if rejected:
+                meta=er.STATUS_META.get(line['evidence_status'])
+                if meta:
+                    line.update(evidence_status_label=meta['label'],evidence_badge_class=meta['badge_class'])
+            if rejected or claim != line.get('claim'):
+                line.update(refs=refs,claim=claim,segments=rebuild(line,claim,refs))
+            line['scope_checked']=True
+        if b.get('rich'):
+            b['attribution']=pa.brief_text(b['rich'])
+    groups=[l for b in briefs for l in b.get('rich',[]) if l.get('group_id')]
+    stats['descriptive_groups']=sum(bool(l.get('descriptive_only')) for l in groups)
+    stats['final_voice_groups']=sum(any(x.get('survey_qid') for x in l.get('refs',[])) for l in groups)
+    stats['final_missing_groups']=sum(l.get('evidence_status')=='missing' for l in groups)
+    stats['final_drill_groups']=sum(bool(l.get('drill_context')) for l in groups)
+
+
 def preferred(index,brand,line,used,market):
     """Resolve reviewed snippets to original bilingual survey records, without serials in prompts."""
     labels={item['question_id']:item.get('label','') for item in line.get('items',[])}
