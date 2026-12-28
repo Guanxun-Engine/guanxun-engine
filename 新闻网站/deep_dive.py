@@ -1012,7 +1012,14 @@ def _quote_paragraphs(line: dict[str, Any], picked: list[dict[str, Any]], has_ve
         key = verbatim_reader.content_id(item['text'])
         if key not in shown and len(shown) < 2:
             shown.add(key)
-            out.append(para(seg(text)))
+            mark=item.get('verified_excerpt') or ''
+            sign=item.get('verified_sign')
+            if (4<=len(mark)<=45 and sign in ('up','down') and mark in (item.get('zh') or '')
+                    and text.count(mark)==1 and re.search('[一-龥]',mark)):
+                before,_,after=text.partition(mark)
+                out.append(para(seg(before),seg(mark,sign),seg(after)))
+            else:
+                out.append(para(seg(text)))
     for ref in line.get('refs') or []:
         if not ref.get('sources') and '——' in str(ref.get('text') or ''):
             text = str(ref['text']).lstrip('①②③④⑤⑥⑦⑧⑨⑩')
@@ -1414,14 +1421,20 @@ def platform_rows(brief: dict[str, Any], *, rows: dict[str, dict[str, Any]], tab
         current_period = next((basis[q].get('curr_period') for q in qids if basis.get(q, {}).get('curr_period')), '')
         picked = []
         if not long and not (line.get('required') and sign=='flat'):
+            import survey_bridge
+            if current_period not in survey_indices:
+                survey_indices[current_period] = survey_bridge.index_items(verbatims or {},market,current_period)
+            index = survey_indices[current_period]
+            gaps = {i['question_id']: i.get('gap') or 0 for i in items if i.get('question_id')}
+            excluded = [r.get('text','') for r in line.get('review_refs',[]) if r.get('survey_qid')]
+            def allowed(v):
+                return locked or survey_bridge.allowed_detail_voice(v, gaps, excluded)
             if line.get('survey_match') and not locked and verbatims:
-                import survey_bridge
-                if current_period not in survey_indices:
-                    survey_indices[current_period] = survey_bridge.index_items(verbatims,market,current_period)
-                picked = survey_bridge.preferred(survey_indices[current_period],brand,line,used_quotes,market)
+                picked = survey_bridge.preferred(index,brand,line,used_quotes,market,accept=allowed)
             if len(picked) < 2:
-                picked.extend(verbatim_reader.pick(verbatims, brand, dimension, sign, used=used_quotes,
-                    metrics=items, market=market, period=current_period, limit=2-len(picked)))
+                scoped = dict(verbatims or {}, items=[it for _,_,it in index.get(kpi.canonical_brand(brand),[])])
+                picked.extend(verbatim_reader.pick(scoped, brand, dimension, sign, used=used_quotes,
+                    metrics=items, market=market, period=current_period, limit=2-len(picked),accept=allowed))
         aftersales = dimension in ('售后服务', '售后')
         chart_items = [{**{k: basis.get(i['question_id'], {}).get(k) for k in
                            ('n_prev', 'n_curr', 'prev_period', 'curr_period', 'prev', 'curr', 'gap')}, **i}
@@ -1794,20 +1807,13 @@ def build(run: dict[str, Any], briefs: list[dict[str, Any]], *, tabbook: dict[st
     profile = study_profile.resolve(profile,{q for group in rows.values() for q in group},reviewer)
     jp = rc.jp_26q3(country_code, sample_row) and any(
         rc.jp_module(q) for by_q in rows.values() for q in by_q)
+    if tabbook:
+        # Platform restrictions apply to every period, including non-project comparisons.
+        tabbook = dict(tabbook, brands={
+            brand: dict(tab, drilldowns=[
+                dict(d, items=rc.eligible_drill_items(brand,d)) for d in tab.get('drilldowns') or []])
+            for brand, tab in (tabbook.get('brands') or {}).items()})
     if jp:
-        # Respect questionnaire platform restrictions even if the workbook
-        # contains numeric placeholders in every column. Keep input intact.
-        if tabbook:
-            clean = {}
-            for brand, tab in (tabbook.get('brands') or {}).items():
-                if brand.casefold() in ('ig', 'ins', 'instagram'):
-                    clean[brand] = tab
-                    continue
-                clean[brand] = dict(tab, drilldowns=[
-                    dict(d, items=[i for i in d.get('items') or [] if not re.search(
-                        r'仅(?:针对|限|适用于)\s*(?:IG|Instagram)|\b(?:IG only|only (?:for )?IG)\b',
-                        str(i.get('label') or ''), re.I)]) for d in tab.get('drilldowns') or []])
-            tabbook = dict(tabbook, brands=clean)
         # Apply the JP project rules locally, without changing the two-column narrative or the saved inputs.
         rows = {b: {**rc.jp_metrics(rs), **({kpi.NPS_ID: rs[kpi.NPS_ID]} if
                      kpi.NPS_ID in rs and rc.valid_pair(rs[kpi.NPS_ID]) else {})} for b, rs in rows.items()}
@@ -2049,7 +2055,7 @@ def sync_edits(deep: dict[str, Any] | None, briefs: list[dict[str, Any]]) -> dic
                 if changed and not row.get('filtered'):
                     notes = [p for p in attribution if text_of([p]).startswith('与竞品差距')]
                     attribution = [para(seg(claim, 'bold'))] + notes + _peer_paragraphs(row.get('peer_comparisons'))
-                if 'cards' in line:
+                if 'cards' in line and not row.get('policy_context'):
                     subset = [i for i in line.get('items') or [] if i.get('question_id') in row.get('qids', [])]
                     columns['policy'] = _policy_paragraphs(dict(line, **row.get('window',{}), items=subset or [
                         {'question_id': q} for q in row.get('qids') or []]))

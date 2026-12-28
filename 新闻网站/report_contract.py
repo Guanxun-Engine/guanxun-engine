@@ -11,6 +11,16 @@ import re
 import metric_review as mr
 
 
+def eligible_drill_items(brand, drill):
+    """Omit Instagram-only placeholders before ranking or displaying choices."""
+    items = drill.get('items') or []
+    if str(brand).strip().casefold() in ('ig', 'ins', 'instagram'):
+        return items
+    restricted = r'仅(?:针对|限|适用于)\s*(?:IG|Instagram)|\b(?:(?:IG|Instagram) only|only (?:for )?(?:IG|Instagram))\b'
+    return [i for i in items if not re.search(restricted,
+            str(i.get('label') or '')+' '+str(i.get('label_src') or ''), re.I)]
+
+
 def question(value):
     return re.sub(r'[\s‐‑–—-]+', '_', str(value or '').strip()).upper()
 

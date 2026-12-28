@@ -1191,6 +1191,7 @@ def parse_summary(payload, sections):
 
 def synthesis_messages(brand, groups, country_label, headline_items=()):
     rules = [
+        '只解释事实明确覆盖的具体子题。仓库和运力扩张不能解释包裹完好或订单追踪。禁止用“方向一致”代替机制，不把功能上线当作受访者实际使用。没有同题材料时留空。',
         f'市场是{country_label}，平台是{brand}。每个 group 是一组同方向变化的调研指标，news 是已核对过的新闻事实，respondent_quotes 是受访者原话。',
         '为每个 group 写一句中文归因（claim），用同题证据提炼与升降方向对应的具体体验，不替消费者推测感受。',
         '只能使用该 group 的 news 和 respondent_quotes 里的内容，不补充其中没有的事实、数字、日期、政策或功能名称。',

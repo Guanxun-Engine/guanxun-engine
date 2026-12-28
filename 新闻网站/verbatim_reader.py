@@ -300,7 +300,7 @@ _VOICE_EXACT = (
 
 
 def pick(verbatims: dict[str, Any] | None, brand: str, dimension: str, sign: str, *, limit: int = 2,
-         used: set[str] | None = None, metrics=None, market='', period='', new_brand=False) -> list[dict[str, Any]]:
+         used: set[str] | None = None, metrics=None, market='', period='', new_brand=False, accept=None) -> list[dict[str, Any]]:
     """Match the verified brand, quarter, metric and direction. Deduplicate within/across rows."""
     if not verbatims or limit <= 0:
         return []
@@ -358,6 +358,8 @@ def pick(verbatims: dict[str, Any] | None, brand: str, dimension: str, sign: str
     picked = []
     for rank, keys, item in sorted(scored, key=lambda entry: entry[0]):
         if keys & used or rank[0] and picked:
+            continue
+        if accept and not accept(item):
             continue
         used.update(keys)
         picked.append(item)

@@ -45,12 +45,44 @@ def public_articles(market, start, end):
 
 
 def merge(rows, shared, url_of):
-    seen = {urldefrag(url_of(row)).url for row in rows if url_of(row)}
+    # Keep the user's record, filling only missing public text from the same URL.
+    seen = {urldefrag(url_of(row)).url:row for row in rows if url_of(row)}
     for article in shared:
-        url = article['article_url']
+        url = urldefrag(article['article_url']).url
         if url not in seen:
-            seen.add(url)
+            seen[url]=article
             rows.append(article)
+        elif not seen[url].get('summary') and article.get('summary'):
+            seen[url]['summary']=article['summary']
+
+
+def attach_context(deep, sources, market, period, end):
+    """Display reviewed same-market announcements separately from causal evidence."""
+    import deep_dive as dd
+    if not deep or not period or not end:return 0
+    count=0
+    for platform in deep.get('platforms',[]):
+        for row in platform.get('rows',[]):
+            if row.get('editor_locked') or row.get('manual') or row.get('horizon')=='long':continue
+            for s in sources:
+                if (s.get('market')!=market or s.get('brand')!=platform['platform']
+                    or s.get('period')!=period or s.get('period')!=row.get('period')
+                    or s.get('question') not in row.get('qids',[]) or s.get('sign')!=row.get('sign')
+                    or s.get('reviewed') is not True or not s.get('fact')):continue
+                try:
+                    when=date.fromisoformat(s['event_date'])
+                    url=urlsplit(s['url'])
+                    if (when>date.fromisoformat(end) or when<date.fromisoformat(s['window_start'])
+                        or url.scheme!='https' or not url.hostname or url.username or url.password):continue
+                except (KeyError,ValueError,TypeError):continue
+                policy=row['columns'].get('policy') or []
+                if any(x.get('url') for p in policy for x in p):continue
+                row['columns']['policy']=[
+                    dd.para(dd.seg('同期背景 · '+s['fact'],'bold')),
+                    dd.para(dd.seg(f"{when}  {url.hostname}  ",'ref',),dd.seg('原文','link',s['url']))]
+                row['policy_context']=True
+                count+=1
+    return count
 
 
 def uncovered(first, last, intervals):

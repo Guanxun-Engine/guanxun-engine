@@ -356,7 +356,9 @@ def _rebuild_line(line: dict[str, Any], claim: str, refs: list[dict[str, Any]]) 
     segments = line.get('segments') or []
     idx = next((i for i, s in enumerate(segments) if not s.get('style') and str(s.get('text') or '').startswith('：')), -1)
     if idx < 0:
-        return segments
+        if line.get('kind') != 'group' or not segments:
+            return segments
+        idx = next((i for i, s in enumerate(segments) if s.get('style') == 'ref'), len(segments))
     claim_segments = [{'text': '：' + claim}] if claim else []
     return segments[:idx] + claim_segments + _ref_segments(refs)
 
@@ -1959,6 +1961,9 @@ def align_evidence(briefs, start, end, *, automatic=True):
             blocked = {x.get('url') for x in rejected} - set(by_url)
             refs = []
             for ref in line.get('refs') or []:
+                if automatic and re.search(r'待复核材料|待人工核对|待核实材料|摘要未能对应', str(ref.get('text') or '')):
+                    line.setdefault('review_refs', []).append(ref)
+                    continue
                 if ref_out_of_period(ref):
                     continue
                 sources = [x for x in ref.get('sources') or [] if x.get('url') not in blocked]
@@ -2012,10 +2017,9 @@ def align_evidence(briefs, start, end, *, automatic=True):
                                       '另有方向相反的材料' if opposite else '尚不能判断因果')
                 if rejected:
                     line['crosscheck'] = []
-            if automatic and status=='missing' and not refs and not line.get('focus_note'):
-                observation = metric_review.survey_readout(line,brief['rich'])
-                if observation:
-                    claim = observation
+            if automatic and not refs and not line.get('focus_note') and (status=='missing' or line.get('review_refs')):
+                status = 'missing'
+                claim = ''
             meta = evidence_rag.STATUS_META.get(status, {'label':line.get('review_status') or '待核实','badge_class':'evidence-badge-pending'})
             segments=_rebuild_line(line,claim,refs)
             if not automatic and not rejected and refs==original.get('refs',[]) and original.get('segments'):
@@ -2373,6 +2377,7 @@ def generate_anomaly_report(
     briefs = align_evidence(review_briefs(briefs,field_end_text,field_start_text),field_start_text,field_end_text)
     import survey_bridge
     survey_bridge.integrate(run,briefs,country_code,synthesis_fn,stats,_rebuild_line,progress=progress_callback,screen=call_api)
+    survey_bridge.finalize_briefs(run,briefs,None,stats,_rebuild_line)
     stats['claims_for_review'] += report_focus.clean_briefs(briefs,_rebuild_line,platform_attribution.brief_text)
     stats['question_lead_groups'] = news_recall.review_queue(
         dedupe_rows(rows), targets, country_code, field_start_text, field_end_text, briefs, previous_wave_start)
@@ -2391,9 +2396,23 @@ def generate_anomaly_report(
             # 下钻选项、题干的中文译文各国各期共用，存一份
             label_cache=ANOMALY_RUN_DIR / 'deep_dive_inputs' / 'label_zh.json',
         )
+        if run.get('reviewed_news_context') and not run.get('survey_only'):
+            import report_library
+            sample=next((i for i in run.get('kpi_rows',[]) if i.get('curr_period') and i.get('prev_period')),None)
+            if sample:
+                stats['reviewed_background_rows']=report_library.attach_context(
+                    deep,run['reviewed_news_context'],country_code,metric_review.scope(sample),run.get('field_end'))
         stats['deep_synthesis'] = (deep or {}).get('synthesis_stats',{})
     except Exception as exc:  # 大表出错不影响归因总表
         stats['deep_dive_error'] = f'{exc.__class__.__name__}: {exc}'
+    survey_bridge.finalize_briefs(run,briefs,deep,stats,_rebuild_line,descriptions_only=True)
+    stats['claims_for_review'] += report_focus.polish_output(briefs,deep,_rebuild_line,platform_attribution.brief_text)
+    if (deep and run.get('synthesize_evidence') and run.get('audit_survey')
+            and synthesis_fn and not run.get('survey_only')):
+        import report_editor
+        import evidence_check
+        evidence_check.audit(run,briefs,deep,synthesis_fn,stats,_rebuild_line)
+        stats['editor']=report_editor.polish(briefs,deep,synthesis_fn,_rebuild_line,platform_attribution.brief_text)
     # Only ask for a second summary if the final evidence review has no usable findings.
     platform_summary = report_focus.highlights(deep)
     if not platform_summary and synthesis_brands:
@@ -3848,6 +3867,8 @@ def quick_find_group_evidence(
     briefs = align_evidence(review_briefs(briefs,field_end,field_start),field_start,field_end)
     import survey_bridge
     survey_bridge.integrate(run,briefs,country_code,call_synthesis_api or call_api,{},_rebuild_line,only=target['anomaly_id'])
+    survey_bridge.finalize_briefs(run,briefs,{}, {},_rebuild_line)
+    report_focus.clean_briefs(briefs,_rebuild_line,platform_attribution.brief_text)
     rich_items = briefs[0].get('rich') if briefs else []
     group_line = next(
         (item for item in rich_items if item.get('kind') == 'group' and item.get('group_id') == target['anomaly_id']),
