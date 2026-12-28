@@ -180,7 +180,7 @@ def review_queue(rows, targets, country, start, end, briefs, cutoff):
                     event=day(row.get('effective_date')) or day(row.get('event_date')) or published
                     if url in seen or not published or published>day(end) or not lower<=event<=day(end):
                         continue
-                    if row.get('content_access')!='body' or not re.search(mr.MARKETS[country],
+                    if row.get('content_access') not in ('body','full') or not re.search(mr.MARKETS[country],
                             ' '.join(str(row.get(k) or '') for k in ('title','article_body_excerpt','body_excerpt'))[:2500],re.I):
                         continue
                     if re.search('généré par une intelligence artificielle|AI.generated article',str(row.get('article_body_excerpt') or row.get('body_excerpt')),re.I):
@@ -234,6 +234,15 @@ def search_terms(target,country):
 
 # Japanese customer-support and seller-policy vocabulary. Never include interview text.
 JP_TERMS = [
+ ('正品|假货|真伪','模倣品対策 正規品 認証','模倣品|偽造品|真贋判定|不正商品|AACD'),
+ ('商家正规|卖家可信','出店審査 本人確認 強化','出店審査|出店者の本人確認|不正出店'),
+ ('质量与描述|描述一致','商品説明 表示 ガイドライン','商品説明|誤認表示|不当表示'),
+ ('包装|完好','梱包 破損 防止','梱包|破損対策|緩衝材'),
+ ('追踪|物流信息','配送状況 追跡 通知','追跡機能|配送状況|荷物追跡'),
+ ('送货速度|配送速度|送达速度','当日配送 翌日配送 エリア拡大','当日(?:お急ぎ便|配送)|翌日配送|配送時間の短縮'),
+ ('支付安全|账户安全|盗刷','不正利用対策 本人認証','不正利用|本人認証|なりすまし|不正アクセス'),
+ ('搜索|搜到','検索機能 改善 AI','検索機能|検索精度|商品検索|AI検索'),
+ ('客服|商家响应','問い合わせ 対応時間 短縮','問い合わせ対応|応答時間|サポート体制'),
  ('海外.*(?:通知|解决)', '海外配送 遅延 補償 通知',r'配送遅延.{0,25}(通知|補償|対応)'),
  ('海外.*卖家.*发货','越境 出荷期限 発送 遅延',r'(?:越境|海外).{0,30}(出荷期限|発送期限|発送遅延)'),
  ('海外.*预计','海外発送 お届け予定日 遅延',r'(?:海外|国際|越境).{0,45}(お届け予定日|配達予定日|配送遅延)'),

@@ -1012,7 +1012,14 @@ def _quote_paragraphs(line: dict[str, Any], picked: list[dict[str, Any]], has_ve
         key = verbatim_reader.content_id(item['text'])
         if key not in shown and len(shown) < 2:
             shown.add(key)
-            out.append(para(seg(text)))
+            mark=item.get('verified_excerpt') or ''
+            sign=item.get('verified_sign')
+            if (4<=len(mark)<=45 and sign in ('up','down') and mark in (item.get('zh') or '')
+                    and text.count(mark)==1 and re.search('[一-龥]',mark)):
+                before,_,after=text.partition(mark)
+                out.append(para(seg(before),seg(mark,sign),seg(after)))
+            else:
+                out.append(para(seg(text)))
     for ref in line.get('refs') or []:
         if not ref.get('sources') and '——' in str(ref.get('text') or ''):
             text = str(ref['text']).lstrip('①②③④⑤⑥⑦⑧⑨⑩')
@@ -1418,17 +1425,16 @@ def platform_rows(brief: dict[str, Any], *, rows: dict[str, dict[str, Any]], tab
             if current_period not in survey_indices:
                 survey_indices[current_period] = survey_bridge.index_items(verbatims or {},market,current_period)
             index = survey_indices[current_period]
+            gaps = {i['question_id']: i.get('gap') or 0 for i in items if i.get('question_id')}
+            excluded = [r.get('text','') for r in line.get('review_refs',[]) if r.get('survey_qid')]
+            def allowed(v):
+                return locked or survey_bridge.allowed_detail_voice(v, gaps, excluded)
             if line.get('survey_match') and not locked and verbatims:
-                picked = survey_bridge.preferred(index,brand,line,used_quotes,market)
+                picked = survey_bridge.preferred(index,brand,line,used_quotes,market,accept=allowed)
             if len(picked) < 2:
                 scoped = dict(verbatims or {}, items=[it for _,_,it in index.get(kpi.canonical_brand(brand),[])])
                 picked.extend(verbatim_reader.pick(scoped, brand, dimension, sign, used=used_quotes,
-                    metrics=items, market=market, period=current_period, limit=2-len(picked)))
-            if not locked:
-                import survey_bridge
-                gaps = {i['question_id']: i.get('gap') or 0 for i in items if i.get('question_id')}
-                excluded = [r.get('text','') for r in line.get('review_refs',[]) if r.get('survey_qid')]
-                picked = [v for v in picked if survey_bridge.allowed_detail_voice(v, gaps, excluded)]
+                    metrics=items, market=market, period=current_period, limit=2-len(picked),accept=allowed))
         aftersales = dimension in ('售后服务', '售后')
         chart_items = [{**{k: basis.get(i['question_id'], {}).get(k) for k in
                            ('n_prev', 'n_curr', 'prev_period', 'curr_period', 'prev', 'curr', 'gap')}, **i}
@@ -2049,7 +2055,7 @@ def sync_edits(deep: dict[str, Any] | None, briefs: list[dict[str, Any]]) -> dic
                 if changed and not row.get('filtered'):
                     notes = [p for p in attribution if text_of([p]).startswith('与竞品差距')]
                     attribution = [para(seg(claim, 'bold'))] + notes + _peer_paragraphs(row.get('peer_comparisons'))
-                if 'cards' in line:
+                if 'cards' in line and not row.get('policy_context'):
                     subset = [i for i in line.get('items') or [] if i.get('question_id') in row.get('qids', [])]
                     columns['policy'] = _policy_paragraphs(dict(line, **row.get('window',{}), items=subset or [
                         {'question_id': q} for q in row.get('qids') or []]))

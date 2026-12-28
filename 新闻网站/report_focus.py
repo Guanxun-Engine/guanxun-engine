@@ -4,6 +4,7 @@ import re
 # Client copy carries no inference and no defensive wording. Any such sentence is dropped whole.
 # 推荐可能性 is a metric name, and 无法确认 / 有待提升 / 暂无物流更新 are respondents' own experiences.
 UNCERTAIN = re.compile(
+    r'(?:缺少|缺乏|尚无|没有|未见).{0,10}(?:体验支撑|反馈支撑|直接反馈|直接佐证|相关依据|足够证据)|'
     r'或可|或会|也许|大致推断|初步(?:判断|认为|推断)|看似|好像|看起来|猜想|据推断|'
     r'尚待|待人工核对|尚难判断|无法判断|有待观察|有待核对|不能排除|或与.{1,35}有关|'
     r'一定程度上|仍需改善|仍需提速|方向一致(?=[。；！？\s]|$)|'
@@ -25,6 +26,18 @@ def text(p):
 
 def paragraph(value):
     return [{'text': value, 'style': ''}]
+
+
+def display_segment(value):
+    """Translate survey codes in generated prose only, preserving chart labels."""
+    for raw,label in [('Kanto 关东','关东'),('Kinki 关西','关西'),('Kanto','关东'),('Kinki','关西'),
+                      ('Others','其他地区'),('Male','男性'),('Female','女性'),
+                      ('HIGH','高收入组'),('MEDIUM','中等收入组'),('LOW','低收入组'),
+                      ('P3M不发起','近三个月未发起售后者'),('P3M发起','近三个月发起售后者')]:
+        value=re.sub(r'(?<![A-Za-z])'+raw+r'(?![A-Za-z])',label,value)
+    value=re.sub(r'(?<!\d)35\+(?!\d)(?:岁及以上)?(?:用户)?','35岁及以上用户',value)
+    value=re.sub(r'(?<!\d)(18-24|25-34)(?![\d岁])',r'\1岁',value)
+    return value
 
 
 def client_copy(value):
@@ -106,7 +119,11 @@ def segment_note(chart, minimum):
     statement = f"{row['label']}的{label}{direction}{magnitude:g}pt"
     if share > 0 and row.get('group'):
         statement += f"，在{row['group']}维度内的贡献率为{share:g}%"
-    return statement + '。'
+        peers=[r for r in chart['rows'] if r.get('group')==row['group'] and r.get('partition_ok')]
+        if (share>100 and any((r.get('contribution') or 0)<0 for r in peers)
+                and abs(sum(r.get('contribution') or 0 for r in peers)-100)<=2):
+            statement+='（其他组有反向抵消）'
+    return display_segment(statement + '。')
 
 
 def sub_note(row):
@@ -136,7 +153,7 @@ def prepare(row):
             notes.append(paragraph(chart['focus_note']))
     if row.get('segment_tables'):
         row['segment_detail'] = cols.get('segment') or []
-        cols['segment'] = notes
+        cols['segment'] = notes[:1]
     if row.get('sub_metric_items'):
         row['sub_note'] = sub_note(row)
         cols['sub_metrics'] = [paragraph(row['sub_note'])] if row['sub_note'] else []
@@ -144,15 +161,27 @@ def prepare(row):
         target = 'positive' if row['sign'] == 'up' else 'negative'
         selected = []
         for d in row['drilldown_tables']:
-            d['source_note'] = d.get('note', '')
+            d.setdefault('source_note', d.get('note', ''))
             if d.get('polarity') != target or (d.get('n_curr') or 0) < minimum:
                 d['note'] = ''
             else:
-                d['note'] = client_copy(d.get('note')).replace('仅有本期数据。', '')
+                d['note'] = client_copy(d['source_note']).replace('仅有本期数据。', '')
+                # Keep full option text in the chart. Narrate only a leading,
+                # same-direction answer from the current wave.
+                choices=[v for v in d.get('items') or [] if v.get('label') and
+                         isinstance(v.get('curr'),(int,float)) and 0<v['curr']<=100]
+                if (choices and d.get('style')=='matrix'
+                        and not any(d.get(k) for k in ('experience','initiated','concern'))
+                        and not any(v.get('prev') is not None for v in choices)):
+                    top=max(choices,key=lambda v:v['curr'])
+                    side='高分' if target=='positive' else '低分'
+                    topic=d.get('topic_zh') or row.get('dimension') or ''
+                    label=top['label'].replace('[平台]',row.get('platform') or '该平台').rstrip('。')
+                    d['note']=f"{topic}{side}原因中，{top['curr']:g}%选择“{label}”（n={d['n_curr']}）。"
             d['focus_note'] = d['note']
             if d['note']:
                 selected.append(paragraph(d['note']))
-        cols['drilldown'] = selected
+        cols['drilldown'] = selected[:1]
     for d in row.get('module_charts') or []:
         d.setdefault('focus_note', '')
 
@@ -187,15 +216,18 @@ def highlights(deep):
     found = {}
     for row in client.get('rows') or []:
         if (row.get('filtered') or row.get('horizon') == 'long' or row.get('editor_locked')
-                or row.get('internal_review') or not row.get('synthesis')):
+                or row.get('internal_review') or not (row.get('synthesis') or row.get('editor_trace'))):
             continue
         dim = row.get('dimension')
-        claim = row['synthesis'][0]['text']
+        trace=row.get('editor_trace')
+        if trace and not any(k.startswith(('反馈','政策')) for k in trace['use']):
+            continue
+        claim = text(row['columns']['attribution'][0]) if trace else row['synthesis'][0]['text']
         if not dim or UNCERTAIN.search(claim) or re.search(r'(?<![A-Za-z0-9])[A-Z]\d+[_-]\d+', claim):
             continue
         sign = row.get('sign')
         against = bool(trend) and sign in DIRECTION and sign != trend
-        rank = (not against, bool(row.get('key_metrics')), len(set(row['synthesis'][0]['refs'])),
+        rank = (not against, bool(row.get('key_metrics')), len(set(trace['use'] if trace else row['synthesis'][0]['refs'])),
                 max((abs(t.get('gap') or 0) for t in row.get('sub_metric_items') or []
                      if t.get('qid') in (row.get('qids') or [])), default=0))
         if dim not in found or rank > found[dim][0]:

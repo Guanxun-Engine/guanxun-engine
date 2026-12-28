@@ -2396,11 +2396,23 @@ def generate_anomaly_report(
             # 下钻选项、题干的中文译文各国各期共用，存一份
             label_cache=ANOMALY_RUN_DIR / 'deep_dive_inputs' / 'label_zh.json',
         )
+        if run.get('reviewed_news_context') and not run.get('survey_only'):
+            import report_library
+            sample=next((i for i in run.get('kpi_rows',[]) if i.get('curr_period') and i.get('prev_period')),None)
+            if sample:
+                stats['reviewed_background_rows']=report_library.attach_context(
+                    deep,run['reviewed_news_context'],country_code,metric_review.scope(sample),run.get('field_end'))
         stats['deep_synthesis'] = (deep or {}).get('synthesis_stats',{})
     except Exception as exc:  # 大表出错不影响归因总表
         stats['deep_dive_error'] = f'{exc.__class__.__name__}: {exc}'
     survey_bridge.finalize_briefs(run,briefs,deep,stats,_rebuild_line,descriptions_only=True)
     stats['claims_for_review'] += report_focus.polish_output(briefs,deep,_rebuild_line,platform_attribution.brief_text)
+    if (deep and run.get('synthesize_evidence') and run.get('audit_survey')
+            and synthesis_fn and not run.get('survey_only')):
+        import report_editor
+        import evidence_check
+        evidence_check.audit(run,briefs,deep,synthesis_fn,stats,_rebuild_line)
+        stats['editor']=report_editor.polish(briefs,deep,synthesis_fn,_rebuild_line,platform_attribution.brief_text)
     # Only ask for a second summary if the final evidence review has no usable findings.
     platform_summary = report_focus.highlights(deep)
     if not platform_summary and synthesis_brands:
