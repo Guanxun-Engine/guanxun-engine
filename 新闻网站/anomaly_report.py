@@ -2018,7 +2018,7 @@ def align_evidence(briefs, start, end, *, automatic=True):
                 if rejected:
                     line['crosscheck'] = []
             if automatic and not refs and not line.get('focus_note') and (status=='missing' or line.get('review_refs')):
-                # The editor still needs the original assessment of an internal-only source.
+                status = 'missing'
                 claim = ''
             meta = evidence_rag.STATUS_META.get(status, {'label':line.get('review_status') or '待核实','badge_class':'evidence-badge-pending'})
             segments=_rebuild_line(line,claim,refs)
@@ -2377,6 +2377,7 @@ def generate_anomaly_report(
     briefs = align_evidence(review_briefs(briefs,field_end_text,field_start_text),field_start_text,field_end_text)
     import survey_bridge
     survey_bridge.integrate(run,briefs,country_code,synthesis_fn,stats,_rebuild_line,progress=progress_callback,screen=call_api)
+    survey_bridge.finalize_briefs(run,briefs,None,stats,_rebuild_line)
     stats['claims_for_review'] += report_focus.clean_briefs(briefs,_rebuild_line,platform_attribution.brief_text)
     stats['question_lead_groups'] = news_recall.review_queue(
         dedupe_rows(rows), targets, country_code, field_start_text, field_end_text, briefs, previous_wave_start)
@@ -2398,7 +2399,7 @@ def generate_anomaly_report(
         stats['deep_synthesis'] = (deep or {}).get('synthesis_stats',{})
     except Exception as exc:  # 大表出错不影响归因总表
         stats['deep_dive_error'] = f'{exc.__class__.__name__}: {exc}'
-    survey_bridge.finalize_briefs(run,briefs,deep,stats,_rebuild_line)
+    survey_bridge.finalize_briefs(run,briefs,deep,stats,_rebuild_line,descriptions_only=True)
     stats['claims_for_review'] += report_focus.polish_output(briefs,deep,_rebuild_line,platform_attribution.brief_text)
     # Only ask for a second summary if the final evidence review has no usable findings.
     platform_summary = report_focus.highlights(deep)

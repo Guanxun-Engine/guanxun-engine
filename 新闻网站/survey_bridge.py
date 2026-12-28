@@ -135,7 +135,9 @@ def context(line,index,market,period,tab):
         for dr in tab.get('drilldowns',[]):
             if not re.fullmatch(r'C\d+_\d+',q) or rc.question(dr.get('qid'))[:-1]!='D'+q[1:] or (dr.get('n_curr') or 0)<50:continue
             if dr.get('polarity')!=('positive' if item['gap']>0 else 'negative'):continue
-            top=max((i for i in dr.get('items',[]) if isinstance(i.get('curr'),(int,float))),key=lambda i:i['curr'],default=None)
+            top=max((i for i in rc.eligible_drill_items(line['platform'],dr)
+                     if isinstance(i.get('curr'),(int,float)) and 0 < i['curr'] <= 100
+                     and clean(i.get('label'))),key=lambda i:i['curr'],default=None)
             if top:drills.append([dr['qid'],dr['n_curr'],clean(top['label'])[:85],top['curr']])
         metrics.append(dict(q=q,label=item['label'],gap=item['gap'],candidates=ids,segments=subgroup(tab,q),drill=drills))
     return dict(id=line['group_id'],brand=line['platform'],period=period,metrics=metrics,
@@ -318,11 +320,15 @@ def _match(run,briefs,market,call,stats,rebuild,only,progress,*,screen=None):
 def _off_topic(ref, items):
     text = ref.get('text') or ''
     q = ref.get('survey_qid')
+    if q and q not in items:
+        return True
     if q == 'C6_8' and items.get(q,0)>0 and re.search('发货.{0,10}(?:并非总是准确|不准时|经常延误|总是迟)',text):
         return True
     if q == 'C6_3' and items.get(q, 0) > 0:
-        return bool(re.search('破损|损坏|摔坏|破裂', text) and not
-                    re.search('(?:破损|损坏).{0,14}(?:少|降低|下降)|(?:不再|没有|避免).{0,5}(?:破损|损坏)', text))
+        damage = r'(?:破损|损坏|摔坏|破裂|压坏|划痕|擦痕)'
+        return bool(re.search(damage, text) and not re.search(
+            damage+r'(?:率|次数|的情况|情况)?(?:明显|显著|大幅|有所|越来越|变)?(?:减少|少了|降低|下降)'
+            +r'|(?:不再|没有|避免|从未)(?:出现|发生|发现|任何)?'+damage, text))
     if q == 'C2_1' and re.search('搜索|关键词',text) and not re.search('可信|信任|信赖|正规|真伪|假货',text):
         return True
     if not q and set(items) & {'H3_1','H3_2','H3_3','C6_3','C6_4'}:
@@ -334,25 +340,20 @@ def _off_topic(ref, items):
                  and set(items) <= {'C6_3','C6_4','C8_2','C5_11'}))
 
 
-def _damage_examples(index, brand):
-    # Require physical damage in the same response, not a hypothetical refund.
-    for code,text,_ in index.get(kpi.canonical_brand(brand),[]):
-        if code != 'E4B' or re.search('如果|希望|退款|退货|可能|建议',text):
-            continue
-        sentence = text.split('。')[0]
-        if (len(sentence)<=110 and re.search('包装|包裹|纸箱',sentence)
-                and re.search('被折|擦痕|破损|压坏|破裂|损毁|划痕',sentence)
-                and not re.search('(?:未|没有|避免|防止).{0,6}(?:破损|损毁|压坏|划痕)',sentence)):
-            yield sentence
+def allowed_detail_voice(voice, gaps, excluded):
+    text = clean(voice.get('zh') or voice.get('text') or voice.get('en'))
+    if text and any(text in ref for ref in excluded):
+        return False
+    qids = [m.get('qid') for m in voice.get('matched_metrics') or [] if m.get('qid')]
+    if not qids and len(gaps)==1:
+        qids=list(gaps)
+    return not qids or any(not _off_topic(dict(text=text,survey_qid=q),gaps) for q in qids)
 
 
-def finalize_briefs(run, briefs, deep, stats, rebuild):
+def finalize_briefs(run, briefs, deep, stats, rebuild, *, descriptions_only=False):
     """Final scope check after synthesis. Keep descriptive subgroup findings distinct from causes."""
-    import platform_attribution as pa, deep_dive as dd, evidence_rag as er
+    import platform_attribution as pa, evidence_rag as er
     from report_focus import client_copy, text
-    period = next((i.get('curr_period') for i in run.get('kpi_rows',[]) if i.get('curr_period')), '')
-    market = run.get('country_code','')
-    index = None
     by_group = {}
     for platform in (deep or {}).get('platforms',[]):
         for row in platform.get('rows',[]):
@@ -363,49 +364,40 @@ def finalize_briefs(run, briefs, deep, stats, rebuild):
     for b in briefs:
         brand = b.get('platform')
         for line in b.get('rich',[]):
-            if not line.get('group_id') or not line.get('items') or any(line.get(k) for k in ('manual','added','review_status','scope_checked','editor_locked')):
+            if not line.get('group_id') or not line.get('items') or any(line.get(k) for k in ('manual','added','review_status','editor_locked')):
                 continue
             items = {i['question_id']:i.get('gap') or 0 for i in line['items'] if i.get('question_id')}
-            refs, rejected = [], []
-            for ref in line.get('refs') or []:
-                (rejected if _off_topic(ref,items) else refs).append(ref)
             claim = line.get('claim') or ''
-            if rejected:
-                line.setdefault('review_refs',[]).extend(rejected)
-                line['prior_claim'] = claim
-                kept = [x['survey_qid'] for x in refs if x.get('survey_qid')]
-                if line.get('survey_match'):
-                    line['survey_match'].update(matched=kept,unmatched=[q for q in items if q not in kept])
-                # Do not reuse a sentence that combined accepted and rejected evidence.
-                claim = ''
-                if kept and not any(x.get('survey_qid') for x in rejected) and '受访者提到，' in line['prior_claim']:
-                    claim = '受访者提到，'+line['prior_claim'].split('受访者提到，',1)[1]
-                elif kept:
-                    snippets = [re.split('[。；]', x['text'].split('｜')[-1].partition(' ')[-1])[0] for x in refs if x.get('survey_qid')]
-                    claim = '受访者提到，'+'；'.join(x.rstrip('。') for x in snippets if x)
-                if line.get('drill_context') and '。本期「' in line['prior_claim'] and '本期「' not in claim:
-                    claim = (claim+'。' if claim else '')+'本期「'+line['prior_claim'].split('。本期「',1)[1]
-                if not refs:
+            refs, rejected = line.get('refs') or [], []
+            if not descriptions_only and not line.get('scope_checked'):
+                refs, rejected = [], []
+                for ref in line.get('refs') or []:
+                    (rejected if _off_topic(ref,items) else refs).append(ref)
+                if rejected:
+                    line.setdefault('review_refs',[]).extend(rejected)
+                    line['prior_claim'] = claim
+                    kept = [x['survey_qid'] for x in refs if x.get('survey_qid')]
+                    if line.get('survey_match'):
+                        line['survey_match'].update(matched=kept,unmatched=[q for q in items if q not in kept])
+                    # Do not reuse a sentence that combined accepted and rejected evidence.
+                    claim = ''
+                    if kept and not any(x.get('survey_qid') for x in rejected) and '受访者提到，' in line['prior_claim']:
+                        claim = '受访者提到，'+line['prior_claim'].split('受访者提到，',1)[1]
+                    elif kept:
+                        snippets = [re.split('[。；]', x['text'].split('｜')[-1].partition(' ')[-1])[0] for x in refs if x.get('survey_qid')]
+                        claim = '受访者提到，'+'；'.join(x.rstrip('。') for x in snippets if x)
+                    if line.get('drill_context') and '。本期「' in line['prior_claim'] and '本期「' not in claim:
+                        claim = (claim+'。' if claim else '')+'本期「'+line['prior_claim'].split('。本期「',1)[1]
+                if line.get('drill_context') and '本期「' not in claim:
+                    line['review_drill_context'] = line.pop('drill_context')
+                if line.get('review_refs') and not refs:
                     line['evidence_status']='missing'
-            if not claim and items.get('C6_3',0)<0 and line.get('segment')=='Total' and line.get('horizon')=='current' and run.get('audit_survey') and rc.is_japan(market):
-                if index is None:
-                    raw=dd.load_json((run.get('deep_dive_inputs') or {}).get('verbatim_json')) or {}
-                    index=index_items(raw,market,period)
-                examples = list(dict.fromkeys(_damage_examples(index,brand)))
-                if len(examples)>=2:
-                    refs.extend(dict(text='原声 C6_3｜E4B '+x,sources=[],survey_qid='C6_3') for x in examples[:2])
-                    claim='有受访者反映包装保护不足，收货时出现破损'
-                    line.update(evidence_status='indirect',survey_match=dict(matched=['C6_3'],unmatched=[q for q in items if q!='C6_3'],method='damage_examples'))
-            claim = re.sub(r'(受访者提到，|；)(?:明确说|提到|说(?!明))',r'\1',claim)
-            if '受访者提到，' in claim:
-                intro, voice = claim.split('受访者提到，',1)
-                observation, period_mark, rest = voice.partition('。本期「')
-                observation = re.sub(r'，(?:直接体现|直接对应|直接反映|直接表达了|明确是在说|体现|说明|符合)[^“”「」；。]{2,30}(?=[；。]|$)', '', observation)
-                claim = intro+'受访者提到，'+observation+period_mark+rest
-            if '受访者提到，' in claim:
-                claim = re.sub('，(?:所以)?(?:[^，。；]{0,12})看起来[^。；]*([。；]|$)',r'\1',claim)
-            if line.get('drill_context') and '本期「' not in claim:
-                line['review_drill_context'] = line.pop('drill_context')
+                if line.get('review_refs'):
+                    blocked = {s.get('url') for ref in line['review_refs'] for s in ref.get('sources',[]) if s.get('url')}
+                    accepted = {s.get('url') for ref in refs for s in ref.get('sources',[]) if s.get('url')}
+                    for card in line.get('cards') or []:
+                        if card.get('url') in blocked - accepted:
+                            card.update(role='review',role_label='仅供复核',role_reason='未通过归因范围复核')
             if not claim and line.get('evidence_status')=='missing':
                 for row in by_group.get((brand,line['group_id'],line.get('period')),[]):
                     if not set(row.get('qids') or []) & set(items) or row.get('sign')!=line.get('sign'):
@@ -422,8 +414,8 @@ def finalize_briefs(run, briefs, deep, stats, rebuild):
                             claim=re.sub(r'^(.+?)的(.+?)(上涨|下滑|上升|下降)([\d.]+pt)$',r'\1中，“\2”评分\3\4',value)
                             line['descriptive_only']=True
                             break
-            if rejected:
-                meta=er.STATUS_META.get(line['evidence_status'])
+            if rejected or line.get('review_refs'):
+                meta=er.STATUS_META.get(line.get('evidence_status','missing'))
                 if meta:
                     line.update(evidence_status_label=meta['label'],evidence_badge_class=meta['badge_class'])
             if rejected or claim != line.get('claim'):

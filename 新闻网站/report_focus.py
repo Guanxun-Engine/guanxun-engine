@@ -6,7 +6,7 @@ import re
 UNCERTAIN = re.compile(
     r'或可|或会|也许|大致推断|初步(?:判断|认为|推断)|看似|好像|看起来|猜想|据推断|'
     r'尚待|待人工核对|尚难判断|无法判断|有待观察|有待核对|不能排除|或与.{1,35}有关|'
-    r'一定程度上|仍需改善|仍需提速|方向一致$|'
+    r'一定程度上|仍需改善|仍需提速|方向一致(?=[。；！？\s]|$)|'
     r'(?<!尽)可能(?!性)|或许|大概|似乎|疑似|推测|猜测|有望|或将|有助于|不排除|按常理|'
     r'(?:带动|导致|推动|拉动|促使|使得)[^。；]{0,16}(?:评分|指标|分数|NPS|满意度)|'
     r'待核|待复核|待验证|待观察|需(?:要)?进一步|'
@@ -39,7 +39,7 @@ def clean_briefs(briefs, rebuild, brief_text):
     for brief in briefs:
         changed = False
         for line in brief.get('rich') or []:
-            if line.get('manual') or line.get('added') or line.get('review_status'):
+            if line.get('manual') or line.get('added') or line.get('review_status') or line.get('editor_locked'):
                 continue
             claim = str(line.get('claim') or '').strip()
             if not UNCERTAIN.search(claim):

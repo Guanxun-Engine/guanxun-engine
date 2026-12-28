@@ -1422,6 +1422,11 @@ def platform_rows(brief: dict[str, Any], *, rows: dict[str, dict[str, Any]], tab
             if len(picked) < 2:
                 picked.extend(verbatim_reader.pick(verbatims, brand, dimension, sign, used=used_quotes,
                     metrics=items, market=market, period=current_period, limit=2-len(picked)))
+            if not locked:
+                import survey_bridge
+                gaps = {i['question_id']: i.get('gap') or 0 for i in items if i.get('question_id')}
+                excluded = [r.get('text','') for r in line.get('review_refs',[]) if r.get('survey_qid')]
+                picked = [v for v in picked if survey_bridge.allowed_detail_voice(v, gaps, excluded)]
         aftersales = dimension in ('售后服务', '售后')
         chart_items = [{**{k: basis.get(i['question_id'], {}).get(k) for k in
                            ('n_prev', 'n_curr', 'prev_period', 'curr_period', 'prev', 'curr', 'gap')}, **i}
@@ -1804,9 +1809,7 @@ def build(run: dict[str, Any], briefs: list[dict[str, Any]], *, tabbook: dict[st
                     clean[brand] = tab
                     continue
                 clean[brand] = dict(tab, drilldowns=[
-                    dict(d, items=[i for i in d.get('items') or [] if not re.search(
-                        r'仅(?:针对|限|适用于)\s*(?:IG|Instagram)|\b(?:IG only|only (?:for )?IG)\b',
-                        str(i.get('label') or ''), re.I)]) for d in tab.get('drilldowns') or []])
+                    dict(d, items=rc.eligible_drill_items(brand,d)) for d in tab.get('drilldowns') or []])
             tabbook = dict(tabbook, brands=clean)
         # Apply the JP project rules locally, without changing the two-column narrative or the saved inputs.
         rows = {b: {**rc.jp_metrics(rs), **({kpi.NPS_ID: rs[kpi.NPS_ID]} if

@@ -341,7 +341,7 @@ class EditedExportWebTest(unittest.TestCase):
         updated_line = qf_res['group_line']
         self.assertIsNotNone(updated_line)
         self.assertEqual(len(updated_line['cards']), 1)
-        self.assertIn(updated_line['evidence_status'], {'indirect', 'direct'})
+        self.assertEqual(updated_line['evidence_status'], 'missing')
         self.assertTrue(qf_res.get('word_download_url'))
         self.assertTrue(qf_res.get('excel_download_url'))
 

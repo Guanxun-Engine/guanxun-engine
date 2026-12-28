@@ -71,3 +71,49 @@ def test_hedge_removes_the_inference_not_the_qualifier():
     rf.polish_output([],dict(platforms=[dict(rows=[dict(columns=cols)])]),None,None)
     assert not cols['policy'] and rf.text(cols['performance'][0])=='价格（+2pt）'
     assert cols['quotes']==[rf.paragraph('[EX] 我觉得可能便宜了')]
+
+
+def test_scoped_drill_and_delivery():
+    tab = dict(drilldowns=[dict(qid='D6_3d',polarity='positive',n_curr=200,items=[
+        dict(label='仅限Instagram用户：包装完好',curr=90),dict(label='外包装扎实',curr=42)])])
+    group = dict(platform='Amazon', group_id='G', items=[
+        dict(question_id='C6_3',gap=2,label='包裹完好送达')])
+    pack = survey_bridge.context(group,{},'japan','26Q3',tab)
+    assert pack['metrics'][0]['drill']==[['D6_3d',200,'外包装扎实',42]]
+    assert len(tab['drilldowns'][0]['items'])==2
+    card = dict(role='main',key_fact='Amazon新增物流中心，次日达覆盖全国')
+    result = metric_review.check_card(card,group['items']+[dict(question_id='C6_1',label='送货速度快')],'Amazon')
+    assert result['role']=='main' and result['matched_qids']==['C6_1']
+    for fact in ('Amazon发布新版本，SHEIN发放运费券','Rakuten发放运费券'):
+        checked=metric_review.check_card(dict(role='main',key_fact=fact),[dict(label='运费券充足',question_id='C4_8')],'Amazon')
+        assert checked['role']=='background'
+
+
+def test_no_inference_from_denials_or_refund():
+    line=dict(group_id='G',kind='group',items=[dict(question_id='C6_3',gap=-4)],segment='Total',
+              horizon='current',evidence_status='missing',claim='',refs=[])
+    stats={}
+    survey_bridge.finalize_briefs(dict(country_code='japan',audit_survey=True),
+        [dict(platform='Amazon',rich=[line])],{},stats,report._rebuild_line)
+    assert stats['final_missing_groups']==1 and not line['claim']
+    for phrase in ('破损没有减少','破损的商品退款时间少了一半','包裹经常破损'):
+        assert not survey_bridge.allowed_detail_voice(dict(zh=phrase),{'C6_3':4},[])
+
+
+def test_rejection_precedes_details_and_preserves_editor_history():
+    line=dict(kind='group',group_id='G',items=[dict(question_id='C6_3',gap=4)],evidence_status='indirect',
+              refs=[dict(text='包裹经常破损',survey_qid='C6_3')],claim='包装保护更可靠',
+              segments=[dict(text='完好',style='bold'),dict(text='：包装保护更可靠')])
+    briefs=[dict(platform='Amazon',rich=[line])]
+    stats={}
+    survey_bridge.finalize_briefs({},briefs,None,stats,report._rebuild_line)
+    assert not line['refs'] and line['review_refs'] and stats['final_missing_groups']==1
+    assert '包装保护更可靠' not in briefs[0]['attribution']
+    assert line['prior_claim']=='包装保护更可靠'
+
+
+def test_never_cut_a_qualifier_or_product_noun():
+    import report_focus as rf
+    for s in ('配送上升，与促销方向一致。','受访者提到，看起来商品更便宜。'):
+        assert rf.client_copy(s)==''
+    assert rf.client_copy('货物破损，说明书缺失')=='货物破损，说明书缺失'
