@@ -1,0 +1,310 @@
+[
+  {
+    "platform": "TikTok Shop",
+    "side": "seller",
+    "source_url": "https://seller-br.tiktok.com/",
+    "domain": "seller-br.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "seller",
+    "source_url": "https://seller-br.tiktok.com/university/home?default_language=pt-BR",
+    "domain": "seller-br.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "seller",
+    "source_url": "https://seller-br.tiktok.com/university/essay?knowledge_id=3268441302615809",
+    "domain": "seller-br.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "buyer",
+    "source_url": "https://support.tiktok.com/pt_BR/using-tiktok/exploring-videos/tiktok-shop",
+    "domain": "support.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "buyer",
+    "source_url": "https://support.tiktok.com/pt_BR",
+    "domain": "support.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "buyer",
+    "source_url": "https://newsroom.tiktok.com/pt-br/",
+    "domain": "newsroom.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.ecommercebrasil.com.br/",
+    "domain": "www.ecommercebrasil.com.br",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://mercadoeconsumo.com.br/",
+    "domain": "mercadoeconsumo.com.br",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.mobiletime.com.br/",
+    "domain": "www.mobiletime.com.br",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://neofeed.com.br/",
+    "domain": "neofeed.com.br",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://exame.com/negocios/",
+    "domain": "exame.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://tecnoblog.net/",
+    "domain": "tecnoblog.net",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://valor.globo.com/empresas/",
+    "domain": "valor.globo.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.reuters.com/business/retail-consumer/",
+    "domain": "www.reuters.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.chwang.com/",
+    "domain": "www.chwang.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.pai.com.cn/",
+    "domain": "www.pai.com.cn",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.ennews.com/",
+    "domain": "www.ennews.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.ikjzd.com/",
+    "domain": "www.ikjzd.com",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "seller",
+    "source_url": "https://sellercentral.amazon.com.br/",
+    "domain": "sellercentral.amazon.com.br",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "seller",
+    "source_url": "https://venda.amazon.com.br/",
+    "domain": "venda.amazon.com.br",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "seller",
+    "source_url": "https://sellercentral.amazon.com.br/seller-forums",
+    "domain": "sellercentral.amazon.com.br",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "buyer",
+    "source_url": "https://www.amazon.com.br/",
+    "domain": "www.amazon.com.br",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "buyer",
+    "source_url": "https://www.amazon.com.br/gp/help/customer/display.html",
+    "domain": "www.amazon.com.br",
+    "active": true
+  },
+  {
+    "platform": "Mercado Livre",
+    "side": "seller",
+    "source_url": "https://vendedores.mercadolivre.com.br/",
+    "domain": "vendedores.mercadolivre.com.br",
+    "active": true
+  },
+  {
+    "platform": "Mercado Livre",
+    "side": "seller",
+    "source_url": "https://vendedores.mercadolivre.com.br/aprende",
+    "domain": "vendedores.mercadolivre.com.br",
+    "active": true
+  },
+  {
+    "platform": "Mercado Livre",
+    "side": "buyer",
+    "source_url": "https://www.mercadolivre.com.br/",
+    "domain": "www.mercadolivre.com.br",
+    "active": true
+  },
+  {
+    "platform": "Mercado Livre",
+    "side": "buyer",
+    "source_url": "https://www.mercadolivre.com.br/ajuda",
+    "domain": "www.mercadolivre.com.br",
+    "active": true
+  },
+  {
+    "platform": "Mercado Livre",
+    "side": "buyer",
+    "source_url": "https://www.mercadolivre.com.br/compra-garantida",
+    "domain": "www.mercadolivre.com.br",
+    "active": true
+  },
+  {
+    "platform": "Shopee",
+    "side": "seller",
+    "source_url": "https://seller.shopee.com.br/",
+    "domain": "seller.shopee.com.br",
+    "active": true
+  },
+  {
+    "platform": "Shopee",
+    "side": "seller",
+    "source_url": "https://seller.br.shopee.cn/edu/home",
+    "domain": "seller.br.shopee.cn",
+    "active": true
+  },
+  {
+    "platform": "Shopee",
+    "side": "seller",
+    "source_url": "https://seller-service.cs.shopee.com.br/",
+    "domain": "seller-service.cs.shopee.com.br",
+    "active": true
+  },
+  {
+    "platform": "Shopee",
+    "side": "buyer",
+    "source_url": "https://shopee.com.br/",
+    "domain": "shopee.com.br",
+    "active": true
+  },
+  {
+    "platform": "Shopee",
+    "side": "buyer",
+    "source_url": "https://help.shopee.com.br/portal/4",
+    "domain": "help.shopee.com.br",
+    "active": true
+  },
+  {
+    "platform": "Shopee",
+    "side": "buyer",
+    "source_url": "https://help.shopee.com.br/portal/webform/d75e2dbb49594bd19d1ea83485339a45",
+    "domain": "help.shopee.com.br",
+    "active": true
+  },
+  {
+    "platform": "SHEIN",
+    "side": "seller",
+    "source_url": "https://seller-br.shein.com/",
+    "domain": "seller-br.shein.com",
+    "active": true
+  },
+  {
+    "platform": "SHEIN",
+    "side": "seller",
+    "source_url": "https://www.sheincorp.com/",
+    "domain": "www.sheincorp.com",
+    "active": true
+  },
+  {
+    "platform": "SHEIN",
+    "side": "buyer",
+    "source_url": "https://br.shein.com/",
+    "domain": "br.shein.com",
+    "active": true
+  },
+  {
+    "platform": "SHEIN",
+    "side": "buyer",
+    "source_url": "https://br.shein.com/Customer-Service-a-743.html",
+    "domain": "br.shein.com",
+    "active": true
+  },
+  {
+    "platform": "SHEIN",
+    "side": "buyer",
+    "source_url": "https://br.shein.com/contact-us.html",
+    "domain": "br.shein.com",
+    "active": true
+  },
+  {
+    "platform": "Temu",
+    "side": "seller",
+    "source_url": "https://br.seller.temu.com/",
+    "domain": "br.seller.temu.com",
+    "active": true
+  },
+  {
+    "platform": "Temu",
+    "side": "seller",
+    "source_url": "https://br.seller.temu.com/login.html?login_scene=302",
+    "domain": "br.seller.temu.com",
+    "active": true
+  },
+  {
+    "platform": "Temu",
+    "side": "buyer",
+    "source_url": "https://www.temu.com/br",
+    "domain": "www.temu.com",
+    "active": true
+  },
+  {
+    "platform": "Temu",
+    "side": "buyer",
+    "source_url": "https://www.temu.com/br/support-center.html",
+    "domain": "www.temu.com",
+    "active": true
+  },
+  {
+    "platform": "Temu",
+    "side": "buyer",
+    "source_url": "https://www.temu.com/br/press.html",
+    "domain": "www.temu.com",
+    "active": true
+  }
+]

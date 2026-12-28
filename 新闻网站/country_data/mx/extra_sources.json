@@ -1,0 +1,282 @@
+[
+  {
+    "platform": "TikTok Shop",
+    "side": "seller",
+    "source_url": "https://seller-mx.tiktok.com/",
+    "domain": "seller-mx.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "buyer",
+    "source_url": "https://seller-mx.tiktok.com/university/home?default_language=es-419",
+    "domain": "seller-mx.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "seller",
+    "source_url": "https://seller-mx.tiktok.com/university/essay?knowledge_id=6295443664750337",
+    "domain": "seller-mx.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "buyer",
+    "source_url": "https://support.tiktok.com/es/using-tiktok/exploring-videos/tiktok-shop",
+    "domain": "support.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "buyer",
+    "source_url": "https://support.tiktok.com/es",
+    "domain": "support.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "buyer",
+    "source_url": "https://newsroom.tiktok.com/es-latam/",
+    "domain": "newsroom.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.amvo.org.mx/",
+    "domain": "www.amvo.org.mx",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://mexicobusiness.news/ecommerce",
+    "domain": "mexicobusiness.news",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.eleconomista.com.mx/",
+    "domain": "www.eleconomista.com.mx",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://expansion.mx/",
+    "domain": "expansion.mx",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://forbes.com.mx/",
+    "domain": "forbes.com.mx",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.elfinanciero.com.mx/",
+    "domain": "www.elfinanciero.com.mx",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.merca20.com/",
+    "domain": "www.merca20.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://elpais.com/mexico/economia/",
+    "domain": "elpais.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.reuters.com/latam/",
+    "domain": "www.reuters.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.chwang.com/",
+    "domain": "www.chwang.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.pai.com.cn/",
+    "domain": "www.pai.com.cn",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.ennews.com/",
+    "domain": "www.ennews.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.ikjzd.com/",
+    "domain": "www.ikjzd.com",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "seller",
+    "source_url": "https://sellercentral.amazon.com.mx/",
+    "domain": "sellercentral.amazon.com.mx",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "seller",
+    "source_url": "https://vender.amazon.com.mx/",
+    "domain": "vender.amazon.com.mx",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "seller",
+    "source_url": "https://sellercentral.amazon.com.mx/seller-forums",
+    "domain": "sellercentral.amazon.com.mx",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "buyer",
+    "source_url": "https://www.amazon.com.mx/",
+    "domain": "www.amazon.com.mx",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "buyer",
+    "source_url": "https://www.amazon.com.mx/gp/help/customer/display.html",
+    "domain": "www.amazon.com.mx",
+    "active": true
+  },
+  {
+    "platform": "Mercado Livre",
+    "side": "seller",
+    "source_url": "https://vendedores.mercadolibre.com.mx/",
+    "domain": "vendedores.mercadolibre.com.mx",
+    "active": true
+  },
+  {
+    "platform": "Mercado Livre",
+    "side": "seller",
+    "source_url": "https://vendedores.mercadolibre.com.mx/aprender",
+    "domain": "vendedores.mercadolibre.com.mx",
+    "active": true
+  },
+  {
+    "platform": "Mercado Livre",
+    "side": "seller",
+    "source_url": "https://vendedores.mercadolibre.com.mx/aprender/guia/primeros-pasos-para-vender-en-mercado-libre",
+    "domain": "vendedores.mercadolibre.com.mx",
+    "active": true
+  },
+  {
+    "platform": "Mercado Livre",
+    "side": "buyer",
+    "source_url": "https://www.mercadolibre.com.mx/",
+    "domain": "www.mercadolibre.com.mx",
+    "active": true
+  },
+  {
+    "platform": "Mercado Livre",
+    "side": "buyer",
+    "source_url": "https://www.mercadolibre.com.mx/ayuda",
+    "domain": "www.mercadolibre.com.mx",
+    "active": true
+  },
+  {
+    "platform": "Mercado Livre",
+    "side": "buyer",
+    "source_url": "https://www.mercadolibre.com.mx/ayuda/Compras_638",
+    "domain": "www.mercadolibre.com.mx",
+    "active": true
+  },
+  {
+    "platform": "SHEIN",
+    "side": "seller",
+    "source_url": "https://seller-mx.shein.com/",
+    "domain": "seller-mx.shein.com",
+    "active": true
+  },
+  {
+    "platform": "SHEIN",
+    "side": "seller",
+    "source_url": "https://seller-mx.shein.com/agreement",
+    "domain": "seller-mx.shein.com",
+    "active": true
+  },
+  {
+    "platform": "SHEIN",
+    "side": "buyer",
+    "source_url": "https://mx.shein.com/",
+    "domain": "mx.shein.com",
+    "active": true
+  },
+  {
+    "platform": "SHEIN",
+    "side": "buyer",
+    "source_url": "https://mx.shein.com/Customer-Service-a-743.html",
+    "domain": "mx.shein.com",
+    "active": true
+  },
+  {
+    "platform": "SHEIN",
+    "side": "buyer",
+    "source_url": "https://mx.shein.com/contact-us.html",
+    "domain": "mx.shein.com",
+    "active": true
+  },
+  {
+    "platform": "Temu",
+    "side": "seller",
+    "source_url": "https://mx.seller.temu.com/",
+    "domain": "mx.seller.temu.com",
+    "active": true
+  },
+  {
+    "platform": "Temu",
+    "side": "seller",
+    "source_url": "https://mx.seller.temu.com/login.html?login_scene=302",
+    "domain": "mx.seller.temu.com",
+    "active": true
+  },
+  {
+    "platform": "Temu",
+    "side": "buyer",
+    "source_url": "https://www.temu.com/mx",
+    "domain": "www.temu.com",
+    "active": true
+  },
+  {
+    "platform": "Temu",
+    "side": "buyer",
+    "source_url": "https://www.temu.com/mx/support-center.html",
+    "domain": "www.temu.com",
+    "active": true
+  },
+  {
+    "platform": "Temu",
+    "side": "buyer",
+    "source_url": "https://www.temu.com/mx-en/return-and-refund-policy.html",
+    "domain": "www.temu.com",
+    "active": true
+  }
+]

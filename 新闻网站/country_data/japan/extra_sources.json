@@ -1,0 +1,310 @@
+[
+  {
+    "platform": "Amazon",
+    "side": "media",
+    "source_url": "https://www.aboutamazon.jp",
+    "domain": "www.aboutamazon.jp",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "buyer",
+    "source_url": "https://www.amazon.co.jp",
+    "domain": "www.amazon.co.jp",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "seller",
+    "source_url": "https://sellercentral.amazon.co.jp",
+    "domain": "sellercentral.amazon.co.jp",
+    "active": true
+  },
+  {
+    "platform": "Qoo10",
+    "side": "buyer",
+    "source_url": "https://www.qoo10.jp",
+    "domain": "www.qoo10.jp",
+    "active": true
+  },
+  {
+    "platform": "Qoo10",
+    "side": "buyer",
+    "source_url": "https://www.qoo10.jp/gmkt.inc/CS/NHelpHome.aspx",
+    "domain": "www.qoo10.jp",
+    "active": true
+  },
+  {
+    "platform": "Qoo10",
+    "side": "seller",
+    "source_url": "https://qsm.qoo10.jp/",
+    "domain": "qsm.qoo10.jp",
+    "active": true
+  },
+  {
+    "platform": "Qoo10",
+    "side": "seller",
+    "source_url": "https://www.qoo10.jp/gmkt.inc/",
+    "domain": "www.qoo10.jp",
+    "active": true
+  },
+  {
+    "platform": "Rakuten Ichiba",
+    "side": "buyer",
+    "source_url": "https://ichiba.faq.rakuten.net",
+    "domain": "ichiba.faq.rakuten.net",
+    "active": true
+  },
+  {
+    "platform": "Rakuten Ichiba",
+    "side": "buyer",
+    "source_url": "https://www.rakuten.co.jp",
+    "domain": "www.rakuten.co.jp",
+    "active": true
+  },
+  {
+    "platform": "Rakuten Ichiba",
+    "side": "seller",
+    "source_url": "https://glogin.rms.rakuten.co.jp",
+    "domain": "glogin.rms.rakuten.co.jp",
+    "active": true
+  },
+  {
+    "platform": "Rakuten Ichiba",
+    "side": "seller",
+    "source_url": "https://navi-manual.faq.rakuten.net",
+    "domain": "navi-manual.faq.rakuten.net",
+    "active": true
+  },
+  {
+    "platform": "Shein",
+    "side": "buyer",
+    "source_url": "https://jp.shein.com",
+    "domain": "jp.shein.com",
+    "active": true
+  },
+  {
+    "platform": "Shein",
+    "side": "buyer",
+    "source_url": "https://jp.shein.com/SupportCenter",
+    "domain": "jp.shein.com",
+    "active": true
+  },
+  {
+    "platform": "Shein",
+    "side": "seller",
+    "source_url": "https://seller.shein.com",
+    "domain": "seller.shein.com",
+    "active": true
+  },
+  {
+    "platform": "TEMU",
+    "side": "buyer",
+    "source_url": "https://www.temu.com/jp",
+    "domain": "www.temu.com",
+    "active": true
+  },
+  {
+    "platform": "TEMU",
+    "side": "buyer",
+    "source_url": "https://www.temu.com/support-center.html",
+    "domain": "www.temu.com",
+    "active": true
+  },
+  {
+    "platform": "TEMU",
+    "side": "seller",
+    "source_url": "https://www.temu.com",
+    "domain": "www.temu.com",
+    "active": true
+  },
+  {
+    "platform": "TEMU",
+    "side": "seller",
+    "source_url": "https://www.temu.com/sell-on-temu.html",
+    "domain": "www.temu.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "seller",
+    "source_url": "https://newsroom.tiktok.com/ja-jp/",
+    "domain": "newsroom.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "buyer",
+    "source_url": "https://support.tiktok.com/en/tiktok-shop",
+    "domain": "support.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "buyer",
+    "source_url": "https://www.tiktok.com/ja-JP/",
+    "domain": "www.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "media",
+    "source_url": "https://eczine.jp/",
+    "domain": "eczine.jp",
+    "active": true
+  },
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "media",
+    "source_url": "https://edition.cnn.com/business",
+    "domain": "edition.cnn.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "media",
+    "source_url": "https://markezine.jp",
+    "domain": "markezine.jp",
+    "active": true
+  },
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "media",
+    "source_url": "https://netkeizai.com",
+    "domain": "netkeizai.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "media",
+    "source_url": "https://netshop.impress.co.jp/",
+    "domain": "netshop.impress.co.jp",
+    "active": true
+  },
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "media",
+    "source_url": "https://news.yahoo.co.jp/",
+    "domain": "news.yahoo.co.jp",
+    "active": true
+  },
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "media",
+    "source_url": "https://prtimes.jp/",
+    "domain": "prtimes.jp",
+    "active": true
+  },
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.bloomberg.com/",
+    "domain": "www.bloomberg.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.fashionsnap.com/",
+    "domain": "www.fashionsnap.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.forbes.com/",
+    "domain": "www.forbes.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.nbcnews.com/business",
+    "domain": "www.nbcnews.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.nikkei.com/",
+    "domain": "www.nikkei.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.reuters.com/",
+    "domain": "www.reuters.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.wsj.com/news/business",
+    "domain": "www.wsj.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "seller",
+    "source_url": "https://seller.tiktokglobalshop.com/",
+    "domain": "seller.tiktokglobalshop.com",
+    "active": true
+  },
+  {
+    "platform": "Bci",
+    "side": "media",
+    "source_url": "https://www.bci.co.jp",
+    "domain": "www.bci.co.jp",
+    "active": true
+  },
+  {
+    "platform": "Lycorp",
+    "side": "media",
+    "source_url": "https://www.lycorp.co.jp",
+    "domain": "www.lycorp.co.jp",
+    "active": true
+  },
+  {
+    "platform": "Watch",
+    "side": "media",
+    "source_url": "https://www.watch.impress.co.jp",
+    "domain": "www.watch.impress.co.jp",
+    "active": true
+  },
+  {
+    "platform": "Post",
+    "side": "media",
+    "source_url": "https://www.post.japanpost.jp/newsrelease/pressrelease/26403723754.html",
+    "domain": "www.post.japanpost.jp",
+    "active": true
+  },
+  {
+    "platform": "Post",
+    "side": "media",
+    "source_url": "https://www.post.japanpost.jp/newsrelease/pressrelease/5135604680.html",
+    "domain": "www.post.japanpost.jp",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "media",
+    "source_url": "https://press.aboutamazon.com/jp/news/operations/2026/8/amazon-launches-new-amagasaki-fc",
+    "domain": "press.aboutamazon.com",
+    "active": true
+  },
+  {
+    "platform": "About",
+    "side": "media",
+    "source_url": "https://about.mercari.com/press/news/articles/20260803_transparencyreport/",
+    "domain": "about.mercari.com",
+    "active": true
+  },
+  {
+    "platform": "About",
+    "side": "media",
+    "source_url": "https://about.mercari.com/press/news/articles/20260807_xb_acgereport/",
+    "domain": "about.mercari.com",
+    "active": true
+  }
+]

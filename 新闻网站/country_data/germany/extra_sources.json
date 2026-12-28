@@ -1,0 +1,135 @@
+[
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://ecommercegermany.com/blog/category/news/",
+    "domain": "ecommercegermany.com",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://www.handelsblatt.com/",
+    "domain": "www.handelsblatt.com",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://ohn.haendlerbund.de/",
+    "domain": "ohn.haendlerbund.de",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://www.heise.de/",
+    "domain": "www.heise.de",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://www.wiwo.de/",
+    "domain": "www.wiwo.de",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://www.faz.net/suche/?search=shein",
+    "domain": "www.faz.net",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://www.amz123.com/kx",
+    "domain": "www.amz123.com",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://www.pai.com.cn/",
+    "domain": "www.pai.com.cn",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://www.forbes.com/",
+    "domain": "www.forbes.com",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://www.nbcnews.com/business",
+    "domain": "www.nbcnews.com",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://www.reuters.com/",
+    "domain": "www.reuters.com",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://www.bloomberg.com/",
+    "domain": "www.bloomberg.com",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://edition.cnn.com/business",
+    "domain": "edition.cnn.com",
+    "active": true
+  },
+  {
+    "platform": "Digital-strategy",
+    "side": "media",
+    "source_url": "https://digital-strategy.ec.europa.eu/en/library/guidelines-transparency-obligations-providers-and-deployers-ai-systems",
+    "domain": "digital-strategy.ec.europa.eu",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "seller",
+    "source_url": "https://sellercentral.amazon.co.uk/seller-forums/discussions/t/35c54c8b-8283-4521-8d74-9c6c89a9d957",
+    "domain": "sellercentral.amazon.co.uk",
+    "active": true
+  },
+  {
+    "platform": "Destatis",
+    "side": "media",
+    "source_url": "https://www.destatis.de/DE/Presse/Pressemitteilungen/2026/08/PD26_272_45212.html",
+    "domain": "www.destatis.de",
+    "active": true
+  },
+  {
+    "platform": "Presseportal",
+    "side": "media",
+    "source_url": "https://www.presseportal.de/pm/78451/6322563",
+    "domain": "www.presseportal.de",
+    "active": true
+  },
+  {
+    "platform": "Presseportal",
+    "side": "media",
+    "source_url": "https://www.presseportal.de/pm/61091/6323443",
+    "domain": "www.presseportal.de",
+    "active": true
+  },
+  {
+    "platform": "Computerbild",
+    "side": "media",
+    "source_url": "https://www.computerbild.de/artikel/News-Internet-Urteil-Google-haftet-fuer-Schaden-durch-Fake-Shop-41102273.html",
+    "domain": "www.computerbild.de",
+    "active": true
+  }
+]

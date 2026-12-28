@@ -1,0 +1,16 @@
+[
+  {
+    "platform": "Eccang",
+    "side": "media",
+    "source_url": "https://www.eccang.com",
+    "domain": "www.eccang.com",
+    "active": true
+  },
+  {
+    "platform": "Tt123",
+    "side": "media",
+    "source_url": "https://www.tt123.com",
+    "domain": "www.tt123.com",
+    "active": true
+  }
+]
