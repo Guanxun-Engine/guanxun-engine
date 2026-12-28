@@ -1,0 +1,170 @@
+[
+  {
+    "platform": "TikTok Shop",
+    "side": "seller",
+    "source_url": "https://seller-es.tiktok.com/",
+    "domain": "seller-es.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "seller",
+    "source_url": "https://seller-es.tiktok.com/university/home?default_language=es",
+    "domain": "seller-es.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "buyer",
+    "source_url": "https://support.tiktok.com/es/using-tiktok/exploring-videos/tiktok-shop",
+    "domain": "support.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://newsroom.tiktok.com/es-es/",
+    "domain": "newsroom.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "buyer",
+    "source_url": "https://www.amazon.es/",
+    "domain": "www.amazon.es",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "seller",
+    "source_url": "https://sell.amazon.es/",
+    "domain": "sell.amazon.es",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "seller",
+    "source_url": "https://sellercentral.amazon.es/",
+    "domain": "sellercentral.amazon.es",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "media",
+    "source_url": "https://www.aboutamazon.es/noticias",
+    "domain": "www.aboutamazon.es",
+    "active": true
+  },
+  {
+    "platform": "AliExpress",
+    "side": "buyer",
+    "source_url": "https://es.aliexpress.com/",
+    "domain": "es.aliexpress.com",
+    "active": true
+  },
+  {
+    "platform": "AliExpress",
+    "side": "seller",
+    "source_url": "https://sell.aliexpress.com/es",
+    "domain": "sell.aliexpress.com",
+    "active": true
+  },
+  {
+    "platform": "AliExpress",
+    "side": "buyer",
+    "source_url": "https://helpcenter.aliexpress.com/s/BuyerHelp?language=es",
+    "domain": "helpcenter.aliexpress.com",
+    "active": true
+  },
+  {
+    "platform": "SHEIN",
+    "side": "buyer",
+    "source_url": "https://es.shein.com/",
+    "domain": "es.shein.com",
+    "active": true
+  },
+  {
+    "platform": "SHEIN",
+    "side": "seller",
+    "source_url": "https://seller.sheingroup.com/",
+    "domain": "seller.sheingroup.com",
+    "active": true
+  },
+  {
+    "platform": "SHEIN",
+    "side": "media",
+    "source_url": "https://www.sheingroup.com/newsroom/",
+    "domain": "www.sheingroup.com",
+    "active": true
+  },
+  {
+    "platform": "Temu",
+    "side": "buyer",
+    "source_url": "https://www.temu.com/es",
+    "domain": "www.temu.com",
+    "active": true
+  },
+  {
+    "platform": "Temu",
+    "side": "seller",
+    "source_url": "https://seller.temu.com/",
+    "domain": "seller.temu.com",
+    "active": true
+  },
+  {
+    "platform": "Temu",
+    "side": "media",
+    "source_url": "https://www.temu.com/es/press.html",
+    "domain": "www.temu.com",
+    "active": true
+  },
+  {
+    "platform": "INS-DTC",
+    "side": "buyer",
+    "source_url": "https://help.instagram.com/191462054687226",
+    "domain": "help.instagram.com",
+    "active": true
+  },
+  {
+    "platform": "INS-DTC",
+    "side": "seller",
+    "source_url": "https://business.instagram.com/shopping",
+    "domain": "business.instagram.com",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://ecommerce-news.es/",
+    "domain": "ecommerce-news.es",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://www.marketing4ecommerce.net/",
+    "domain": "www.marketing4ecommerce.net",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://www.reasonwhy.es/",
+    "domain": "www.reasonwhy.es",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://www.eleconomista.es/retail-consumo/",
+    "domain": "www.eleconomista.es",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://cincodias.elpais.com/",
+    "domain": "cincodias.elpais.com",
+    "active": true
+  }
+]

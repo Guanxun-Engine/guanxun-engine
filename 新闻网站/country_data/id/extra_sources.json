@@ -1,0 +1,51 @@
+[
+  {
+    "platform": "Dny123",
+    "side": "media",
+    "source_url": "https://www.dny123.com/t/dPKioHIP",
+    "domain": "www.dny123.com",
+    "active": true
+  },
+  {
+    "platform": "Mp",
+    "side": "media",
+    "source_url": "https://mp.weixin.qq.com/s/X0ypX-D3eJgQdLUcOHL7ZA",
+    "domain": "mp.weixin.qq.com",
+    "active": true
+  },
+  {
+    "platform": "Mp",
+    "side": "media",
+    "source_url": "https://mp.weixin.qq.com/s/4unpWgGQvQfhpvfXIiRG7w",
+    "domain": "mp.weixin.qq.com",
+    "active": true
+  },
+  {
+    "platform": "Dny123",
+    "side": "media",
+    "source_url": "https://www.dny123.com/t/NvYv4X9Z",
+    "domain": "www.dny123.com",
+    "active": true
+  },
+  {
+    "platform": "Dny123",
+    "side": "media",
+    "source_url": "https://www.dny123.com/t/c27Qtx9A",
+    "domain": "www.dny123.com",
+    "active": true
+  },
+  {
+    "platform": "Mp",
+    "side": "media",
+    "source_url": "https://mp.weixin.qq.com/s/0s3xsv8sgdtOQaaSFcD4Yg",
+    "domain": "mp.weixin.qq.com",
+    "active": true
+  },
+  {
+    "platform": "Voi",
+    "side": "media",
+    "source_url": "https://voi.id",
+    "domain": "voi.id",
+    "active": true
+  }
+]

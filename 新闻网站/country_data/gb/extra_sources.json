@@ -1,0 +1,555 @@
+[
+  {
+    "platform": "TikTok Shop",
+    "side": "seller",
+    "source_url": "https://seller.tiktok.com/uk",
+    "domain": "seller.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "seller",
+    "source_url": "https://seller-uk.tiktok.com/university/ar",
+    "domain": "seller-uk.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "seller",
+    "source_url": "https://seller.tiktok.com/uk/blog",
+    "domain": "seller.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "buyer",
+    "source_url": "https://www.tiktok.com/shop",
+    "domain": "www.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "buyer",
+    "source_url": "https://support.tiktok.com/en/using-tiktok/shop",
+    "domain": "support.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "buyer",
+    "source_url": "https://newsroom.tiktok.com/en-gb/",
+    "domain": "newsroom.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://m.ebrun.com/newest/",
+    "domain": "m.ebrun.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.pai.com.cn/",
+    "domain": "www.pai.com.cn",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.amz123.com/",
+    "domain": "www.amz123.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "http://gov.uk/",
+    "domain": "gov.uk",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.gov.uk/search/news-and-communications",
+    "domain": "www.gov.uk",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.gov.uk/government/organisations/competition-and-markets-authority",
+    "domain": "www.gov.uk",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.gov.uk/product-safety-alerts-reports-recalls",
+    "domain": "www.gov.uk",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.ofcom.org.uk/news-centre/",
+    "domain": "www.ofcom.org.uk",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.asa.org.uk/codes-and-rulings/rulings.html",
+    "domain": "www.asa.org.uk",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://ico.org.uk/about-the-ico/media-centre/",
+    "domain": "ico.org.uk",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.reuters.com/business/retail-consumer/",
+    "domain": "www.reuters.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.bbc.co.uk/news/business",
+    "domain": "www.bbc.co.uk",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.ft.com/retail-consumer",
+    "domain": "www.ft.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.theguardian.com/business/retail",
+    "domain": "www.theguardian.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://news.sky.com/business",
+    "domain": "news.sky.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.retailgazette.co.uk/ecommerce/",
+    "domain": "www.retailgazette.co.uk",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.retail-week.com/online-retail-and-ecommerce/3208.subject",
+    "domain": "www.retail-week.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://internetretailing.net/",
+    "domain": "internetretailing.net",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.thegrocer.co.uk/retail-and-wholesale/online",
+    "domain": "www.thegrocer.co.uk",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://ecommercenews.eu/",
+    "domain": "ecommercenews.eu",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://uk.fashionnetwork.com/",
+    "domain": "uk.fashionnetwork.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://www.drapersonline.com/",
+    "domain": "www.drapersonline.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok Shop",
+    "side": "media",
+    "source_url": "https://press.which.co.uk/",
+    "domain": "press.which.co.uk",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "seller",
+    "source_url": "https://sellercentral.amazon.co.uk/",
+    "domain": "sellercentral.amazon.co.uk",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "seller",
+    "source_url": "https://www.aboutamazon.co.uk/news/tag/selling-on-amazon",
+    "domain": "www.aboutamazon.co.uk",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "seller",
+    "source_url": "https://sellercentral.amazon.co.uk/seller-forums/",
+    "domain": "sellercentral.amazon.co.uk",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "buyer",
+    "source_url": "https://www.amazon.co.uk/",
+    "domain": "www.amazon.co.uk",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "buyer",
+    "source_url": "https://www.amazon.co.uk/gp/help/customer/display.html",
+    "domain": "www.amazon.co.uk",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "buyer",
+    "source_url": "https://www.aboutamazon.co.uk/news",
+    "domain": "www.aboutamazon.co.uk",
+    "active": true
+  },
+  {
+    "platform": "eBay",
+    "side": "seller",
+    "source_url": "https://www.ebay.co.uk/sellercentre",
+    "domain": "www.ebay.co.uk",
+    "active": true
+  },
+  {
+    "platform": "eBay",
+    "side": "seller",
+    "source_url": "https://www.ebay.co.uk/sellercentre/news",
+    "domain": "www.ebay.co.uk",
+    "active": true
+  },
+  {
+    "platform": "eBay",
+    "side": "seller",
+    "source_url": "https://community.ebay.co.uk/t5/Announcements/bg-p/Announcements",
+    "domain": "community.ebay.co.uk",
+    "active": true
+  },
+  {
+    "platform": "eBay",
+    "side": "buyer",
+    "source_url": "https://www.ebay.co.uk/",
+    "domain": "www.ebay.co.uk",
+    "active": true
+  },
+  {
+    "platform": "eBay",
+    "side": "buyer",
+    "source_url": "https://www.ebay.co.uk/help/home",
+    "domain": "www.ebay.co.uk",
+    "active": true
+  },
+  {
+    "platform": "eBay",
+    "side": "buyer",
+    "source_url": "https://www.ebay.co.uk/help/policies/default/ebays-rules-policies?id=4205",
+    "domain": "www.ebay.co.uk",
+    "active": true
+  },
+  {
+    "platform": "SHEIN",
+    "side": "seller",
+    "source_url": "https://seller-eu.shein.com/",
+    "domain": "seller-eu.shein.com",
+    "active": true
+  },
+  {
+    "platform": "SHEIN",
+    "side": "seller",
+    "source_url": "https://www.sheingroup.com/newsroom",
+    "domain": "www.sheingroup.com",
+    "active": true
+  },
+  {
+    "platform": "SHEIN",
+    "side": "seller",
+    "source_url": "https://www.sheingroup.com/governance",
+    "domain": "www.sheingroup.com",
+    "active": true
+  },
+  {
+    "platform": "SHEIN",
+    "side": "buyer",
+    "source_url": "https://www.shein.co.uk/",
+    "domain": "www.shein.co.uk",
+    "active": true
+  },
+  {
+    "platform": "SHEIN",
+    "side": "buyer",
+    "source_url": "https://www.shein.co.uk/faq/index",
+    "domain": "www.shein.co.uk",
+    "active": true
+  },
+  {
+    "platform": "SHEIN",
+    "side": "buyer",
+    "source_url": "https://m.shein.co.uk/legal-notice-a-3469.html",
+    "domain": "m.shein.co.uk",
+    "active": true
+  },
+  {
+    "platform": "Temu",
+    "side": "seller",
+    "source_url": "https://seller-eu.temu.com/login.html",
+    "domain": "seller-eu.temu.com",
+    "active": true
+  },
+  {
+    "platform": "Temu",
+    "side": "seller",
+    "source_url": "https://www.temu.com/uk/press.html",
+    "domain": "www.temu.com",
+    "active": true
+  },
+  {
+    "platform": "Temu",
+    "side": "buyer",
+    "source_url": "https://www.temu.com/uk",
+    "domain": "www.temu.com",
+    "active": true
+  },
+  {
+    "platform": "Temu",
+    "side": "buyer",
+    "source_url": "https://www.temu.com/uk/support/c2/support-f-272.html",
+    "domain": "www.temu.com",
+    "active": true
+  },
+  {
+    "platform": "Temu",
+    "side": "buyer",
+    "source_url": "https://www.temu.com/uk/support/c3/support-f-60-s-497.html",
+    "domain": "www.temu.com",
+    "active": true
+  },
+  {
+    "platform": "Instagram",
+    "side": "seller",
+    "source_url": "https://www.facebook.com/help/instagram/1187859655048322/?locale=en_GB",
+    "domain": "www.facebook.com",
+    "active": true
+  },
+  {
+    "platform": "Instagram",
+    "side": "seller",
+    "source_url": "https://www.facebook.com/help/instagram/1627591223954487?locale=en_GB",
+    "domain": "www.facebook.com",
+    "active": true
+  },
+  {
+    "platform": "Instagram",
+    "side": "seller",
+    "source_url": "https://www.facebook.com/help/instagram/321000045119159?locale=en_GB",
+    "domain": "www.facebook.com",
+    "active": true
+  },
+  {
+    "platform": "Instagram",
+    "side": "buyer",
+    "source_url": "https://www.instagram.com/",
+    "domain": "www.instagram.com",
+    "active": true
+  },
+  {
+    "platform": "Instagram",
+    "side": "buyer",
+    "source_url": "https://www.facebook.com/help/instagram/?locale=en_GB",
+    "domain": "www.facebook.com",
+    "active": true
+  },
+  {
+    "platform": "Instagram",
+    "side": "buyer",
+    "source_url": "https://about.fb.com/news/category/technologies/instagram/",
+    "domain": "about.fb.com",
+    "active": true
+  },
+  {
+    "platform": "Instagram",
+    "side": "buyer",
+    "source_url": "https://about.fb.com/news/category/emea-newsroom/",
+    "domain": "about.fb.com",
+    "active": true
+  },
+  {
+    "platform": "Whatnot",
+    "side": "seller",
+    "source_url": "https://www.whatnot.com/en-GB/seller",
+    "domain": "www.whatnot.com",
+    "active": true
+  },
+  {
+    "platform": "Whatnot",
+    "side": "seller",
+    "source_url": "https://selleracademy.whatnot.com/",
+    "domain": "selleracademy.whatnot.com",
+    "active": true
+  },
+  {
+    "platform": "Whatnot",
+    "side": "seller",
+    "source_url": "https://blog.teamwhatnot.com/united-kingdom-blog/category/Latest",
+    "domain": "blog.teamwhatnot.com",
+    "active": true
+  },
+  {
+    "platform": "Whatnot",
+    "side": "buyer",
+    "source_url": "https://www.whatnot.com/en-GB",
+    "domain": "www.whatnot.com",
+    "active": true
+  },
+  {
+    "platform": "Whatnot",
+    "side": "buyer",
+    "source_url": "https://help.whatnot.com/hc/en-us",
+    "domain": "help.whatnot.com",
+    "active": true
+  },
+  {
+    "platform": "Whatnot",
+    "side": "buyer",
+    "source_url": "https://www.trust.uk.whatnot.com/",
+    "domain": "www.trust.uk.whatnot.com",
+    "active": true
+  },
+  {
+    "platform": "Whatnot",
+    "side": "buyer",
+    "source_url": "https://help.whatnot.com/hc/en-us/articles/360061194552-Whatnot-Buyer-Protection-Policy",
+    "domain": "help.whatnot.com",
+    "active": true
+  },
+  {
+    "platform": "Shopify",
+    "side": "seller",
+    "source_url": "https://www.shopify.com/uk/blog",
+    "domain": "www.shopify.com",
+    "active": true
+  },
+  {
+    "platform": "Shopify",
+    "side": "seller",
+    "source_url": "https://help.shopify.com/en",
+    "domain": "help.shopify.com",
+    "active": true
+  },
+  {
+    "platform": "Shopify",
+    "side": "seller",
+    "source_url": "https://changelog.shopify.com/",
+    "domain": "changelog.shopify.com",
+    "active": true
+  },
+  {
+    "platform": "Shopify",
+    "side": "seller",
+    "source_url": "https://www.shopify.com/news",
+    "domain": "www.shopify.com",
+    "active": true
+  },
+  {
+    "platform": "Shopify",
+    "side": "seller",
+    "source_url": "https://help.shopify.com/en/manual/taxes/uk",
+    "domain": "help.shopify.com",
+    "active": true
+  },
+  {
+    "platform": "Shopify",
+    "side": "buyer",
+    "source_url": "https://shop.app/",
+    "domain": "shop.app",
+    "active": true
+  },
+  {
+    "platform": "Shopify",
+    "side": "buyer",
+    "source_url": "https://help.shop.app/en/shop",
+    "domain": "help.shop.app",
+    "active": true
+  },
+  {
+    "platform": "Shopify",
+    "side": "buyer",
+    "source_url": "https://help.shop.app/en/shop/report-issue/getting-help-with-an-order",
+    "domain": "help.shop.app",
+    "active": true
+  },
+  {
+    "platform": "Retailtechinnovationhub",
+    "side": "media",
+    "source_url": "https://retailtechinnovationhub.com",
+    "domain": "retailtechinnovationhub.com",
+    "active": true
+  },
+  {
+    "platform": "Channelx",
+    "side": "media",
+    "source_url": "https://channelx.world",
+    "domain": "channelx.world",
+    "active": true
+  },
+  {
+    "platform": "Telegraph",
+    "side": "media",
+    "source_url": "https://www.telegraph.co.uk",
+    "domain": "www.telegraph.co.uk",
+    "active": true
+  },
+  {
+    "platform": "Retail-insight-network",
+    "side": "media",
+    "source_url": "https://www.retail-insight-network.com",
+    "domain": "www.retail-insight-network.com",
+    "active": true
+  },
+  {
+    "platform": "Retailtimes",
+    "side": "media",
+    "source_url": "https://retailtimes.co.uk",
+    "domain": "retailtimes.co.uk",
+    "active": true
+  }
+]

@@ -1,0 +1,37 @@
+[
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://www.consorzionetcomm.it/",
+    "domain": "www.consorzionetcomm.it",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://ecommerce-europe.eu/",
+    "domain": "ecommerce-europe.eu",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://us.fashionnetwork.com/",
+    "domain": "us.fashionnetwork.com",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://www.ilsole24ore.com/?refresh_ce=1",
+    "domain": "www.ilsole24ore.com",
+    "active": true
+  },
+  {
+    "platform": "General Media",
+    "side": "media",
+    "source_url": "https://www.pai.com.cn/",
+    "domain": "www.pai.com.cn",
+    "active": true
+  }
+]

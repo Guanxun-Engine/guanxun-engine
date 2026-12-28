@@ -1,0 +1,184 @@
+[
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "buyer",
+    "source_url": "https://newsroom.tiktok.com/fr-fr?lang=fr",
+    "domain": "newsroom.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "TikTok/TikTok Shop",
+    "side": "seller",
+    "source_url": "https://ads.tiktok.com/business/fr/tiktokshop",
+    "domain": "ads.tiktok.com",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "buyer",
+    "source_url": "https://www.aboutamazon.fr/actualites/actualites",
+    "domain": "www.aboutamazon.fr",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "seller",
+    "source_url": "https://sellercentral.amazon.fr/",
+    "domain": "sellercentral.amazon.fr",
+    "active": true
+  },
+  {
+    "platform": "Rakuten Ichiba",
+    "side": "buyer",
+    "source_url": "https://fr.shopping.rakuten.com/",
+    "domain": "fr.shopping.rakuten.com",
+    "active": true
+  },
+  {
+    "platform": "Rakuten Ichiba",
+    "side": "seller",
+    "source_url": "https://global.fr.shopping.rakuten.com/",
+    "domain": "global.fr.shopping.rakuten.com",
+    "active": true
+  },
+  {
+    "platform": "TEMU",
+    "side": "buyer",
+    "source_url": "https://www.temu.com/fr/press.html",
+    "domain": "www.temu.com",
+    "active": true
+  },
+  {
+    "platform": "TEMU",
+    "side": "seller",
+    "source_url": "https://seller.temu.com/",
+    "domain": "seller.temu.com",
+    "active": true
+  },
+  {
+    "platform": "Shein",
+    "side": "seller",
+    "source_url": "https://www.sheingroup.com/newsroom",
+    "domain": "www.sheingroup.com",
+    "active": true
+  },
+  {
+    "platform": "Shein",
+    "side": "media",
+    "source_url": "https://www.ecommercemag.fr/",
+    "domain": "www.ecommercemag.fr",
+    "active": true
+  },
+  {
+    "platform": "Shein",
+    "side": "media",
+    "source_url": "https://www.journaldunet.com/retail/",
+    "domain": "www.journaldunet.com",
+    "active": true
+  },
+  {
+    "platform": "Shein",
+    "side": "media",
+    "source_url": "https://www.ecommerce-nation.com/",
+    "domain": "www.ecommerce-nation.com",
+    "active": true
+  },
+  {
+    "platform": "Insee",
+    "side": "media",
+    "source_url": "https://www.insee.fr",
+    "domain": "www.insee.fr",
+    "active": true
+  },
+  {
+    "platform": "Lemonde",
+    "side": "media",
+    "source_url": "https://www.lemonde.fr",
+    "domain": "www.lemonde.fr",
+    "active": true
+  },
+  {
+    "platform": "Comarketing-news",
+    "side": "media",
+    "source_url": "https://comarketing-news.fr",
+    "domain": "comarketing-news.fr",
+    "active": true
+  },
+  {
+    "platform": "Blogdumoderateur",
+    "side": "media",
+    "source_url": "https://www.blogdumoderateur.com",
+    "domain": "www.blogdumoderateur.com",
+    "active": true
+  },
+  {
+    "platform": "Justgeek",
+    "side": "media",
+    "source_url": "https://www.justgeek.fr",
+    "domain": "www.justgeek.fr",
+    "active": true
+  },
+  {
+    "platform": "Ebay",
+    "side": "media",
+    "source_url": "https://www.ebay.fr",
+    "domain": "www.ebay.fr",
+    "active": true
+  },
+  {
+    "platform": "Digital-strategy",
+    "side": "media",
+    "source_url": "https://digital-strategy.ec.europa.eu/en/library/guidelines-transparency-obligations-providers-and-deployers-ai-systems",
+    "domain": "digital-strategy.ec.europa.eu",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "seller",
+    "source_url": "https://sellercentral.amazon.co.uk/seller-forums/discussions/t/35c54c8b-8283-4521-8d74-9c6c89a9d957",
+    "domain": "sellercentral.amazon.co.uk",
+    "active": true
+  },
+  {
+    "platform": "Vie-publique",
+    "side": "media",
+    "source_url": "https://www.vie-publique.fr/questions-reponses/292157-ai-act-le-reglement-europeen-sur-lintelligence-artificielle-ia",
+    "domain": "www.vie-publique.fr",
+    "active": true
+  },
+  {
+    "platform": "Amazon",
+    "side": "buyer",
+    "source_url": "https://advertising.amazon.com/fr-fr/library/news/update-on-advertiser-payments",
+    "domain": "advertising.amazon.com",
+    "active": true
+  },
+  {
+    "platform": "AMZ123",
+    "side": "media",
+    "source_url": "https://www.amz123.com/t/8poaX170",
+    "domain": "www.amz123.com",
+    "active": true
+  },
+  {
+    "platform": "Commission",
+    "side": "media",
+    "source_url": "https://commission.europa.eu/law/law-topic/consumer-protection-law/consumer-contract-law/directive-repair-goods_en?prefLang=fr",
+    "domain": "commission.europa.eu",
+    "active": true
+  },
+  {
+    "platform": "Arcep",
+    "side": "media",
+    "source_url": "https://www.arcep.fr/actualites/actualites-et-communiques/detail/n/service-universel-postal-juillet-aout-2026.html",
+    "domain": "www.arcep.fr",
+    "active": true
+  },
+  {
+    "platform": "Groupe-casino",
+    "side": "media",
+    "source_url": "https://www.groupe-casino.fr/wp-content/uploads/2026/07/2026-07-30-CP-Donnees-financieres-estimees-S1-2026.pdf",
+    "domain": "www.groupe-casino.fr",
+    "active": true
+  }
+]
