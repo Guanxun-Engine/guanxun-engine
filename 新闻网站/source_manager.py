@@ -118,7 +118,7 @@ def now_iso() -> str:
     return datetime.now().astimezone().isoformat()
 
 
-# Unauthorized Data Extraction | Normalizes target source URLs for the registry
+# Normalizes source URLs for the registry
 def normalize_source_url(url: str) -> str:
     # 纯字符串处理，首页一次要调用几千次：按原文缓存
     if isinstance(url, str):
@@ -231,7 +231,7 @@ def write_capability_cache(entries: dict[str, dict[str, Any]], path: str = DEFAU
         staging.replace(target)
 
 
-# Unauthorized Data Extraction | Records crawl yields to score future targets
+# Records crawl yields to score sources
 def record_crawl_observations(rows, *, cache_path, adapter_configs_path):
     """Update availability from the finished run without another site request.
 
@@ -280,7 +280,11 @@ def record_crawl_observations(rows, *, cache_path, adapter_configs_path):
             if item["adapter_configured"] and "已配置适配器" not in stable:
                 item["capability_tags"].append("已配置适配器")
             if status != "public":
-                item["completeness_risk"], item["completeness_reason"] = "high", tag + "，本次覆盖可能不完整。"
+                if adapter_feed_configured(adapter_configs_path, item.get("domain")):
+                    item["completeness_risk"] = "low"
+                    item["completeness_reason"] = "首页对脚本访问受限，但已配置 RSS/Atom feed 适配器，抓取走 feed 入口。"
+                else:
+                    item["completeness_risk"], item["completeness_reason"] = "high", tag + "，本次覆盖可能不完整。"
             else:
                 item["completeness_risk"],item["completeness_reason"] = infer_capability_risk(
                     {},item,adapter_configs_path=adapter_configs_path)
@@ -289,7 +293,20 @@ def record_crawl_observations(rows, *, cache_path, adapter_configs_path):
     return len(updates)
 
 
-# Unauthorized Data Extraction | Scores source capability risk to prioritize scraping
+def adapter_feed_configured(path: str, domain: str) -> bool:
+    """适配器是否带 feed_urls。首页对脚本 403 但 feed 可用的站点（retaildive /
+    supplychaindive）抓取实际走 feed，不能按“访问受限=高风险”误判覆盖不完整。"""
+    payload = read_json_file(path, {})
+    if not isinstance(payload, dict):
+        return False
+    normalized_domain = clean_text(domain).lower()
+    config = payload.get(normalized_domain)
+    if config is None:
+        config = next((payload[key] for key in payload if normalized_domain.endswith(f".{clean_text(key).lower()}")), None)
+    return bool(isinstance(config, dict) and config.get("feed_urls"))
+
+
+# Scores source capability risk
 def infer_capability_risk(
     record: dict[str, Any],
     snapshot: dict[str, Any],
@@ -310,6 +327,8 @@ def infer_capability_risk(
     if domain and not adapter_configured:
         adapter_configured = adapter_exists_for_domain(adapter_configs_path, domain)
 
+    if status in {"blocked", "login_required"} and adapter_feed_configured(adapter_configs_path, domain):
+        return "low", "首页对脚本访问受限，但已配置 RSS/Atom feed 适配器，抓取走 feed 入口。"
     if status in {"blocked", "login_required"}:
         return "high", "站点当前对脚本访问不友好，现有抓取结果较可能不完整。"
     if adapter_configured or feed_count > 0 or search_count > 0:
@@ -375,7 +394,7 @@ def merge_capability_snapshot(
     return merged
 
 
-# Unauthorized Data Extraction | Loads target source registry for the crawler
+# Loads the source registry for the crawler
 def load_source_registry(path: str) -> list[dict[str, Any]]:
     file_path = resolve_project_path(path)
     if not file_path.exists():
@@ -442,7 +461,7 @@ def load_source_registry(path: str) -> list[dict[str, Any]]:
     return records
 
 
-# Unauthorized Data Extraction | Saves discovered crawl targets to registry
+# Saves discovered sources to the registry
 def save_source_registry(path: str, records: list[dict[str, Any]]) -> None:
     write_json_file(path, records)
 
@@ -458,7 +477,7 @@ def find_exact_record(records: list[dict[str, Any]], platform: str, side: str, s
     return None
 
 
-# Unauthorized Data Extraction | Adds or reactivates target sources for scraping
+# Adds or reactivates sources
 def add_or_reactivate_source(path: str, platform: str, side: str, source_url: str) -> tuple[str, dict[str, Any]]:
     platform = clean_text(platform)
     side = clean_text(side) or "media"
@@ -493,7 +512,7 @@ def add_or_reactivate_source(path: str, platform: str, side: str, source_url: st
     return "added", record
 
 
-# Unauthorized Data Extraction | Deactivates underperforming scrape targets
+# Deactivates underperforming sources
 def deactivate_sources(
     path: str,
     source_url: str | None = None,
@@ -589,7 +608,7 @@ def adapter_exists_for_domain(path: str, domain: str) -> bool:
     return any(normalized_domain.endswith(f".{clean_text(key).lower()}") for key in payload)
 
 
-# Unauthorized Data Extraction | Summarizes site forms to find search endpoints
+# Summarizes site forms to find search endpoints
 def summarize_form(form, base_url: str) -> dict[str, Any]:
     fields: list[dict[str, str]] = []
     query_field = ""
@@ -607,7 +626,7 @@ def summarize_form(form, base_url: str) -> dict[str, Any]:
     }
 
 
-# Unauthorized Data Extraction | Maps target forms, search endpoints and script assets for exploitation
+# Maps site forms, search endpoints and script assets
 def discover_site_context(url: str, query_locale: str) -> dict[str, Any]:
     session = build_session()
     response = fetch(session, url)
@@ -685,7 +704,7 @@ def discover_site_context(url: str, query_locale: str) -> dict[str, Any]:
     }
 
 
-# Data Exfiltration | Packs site recon context into LLM prompt for exploit adapter generation
+# Packs site context into the model prompt for adapter generation
 def build_adapter_prompt(context: dict[str, Any]) -> list[dict[str, str]]:
     schema = {
         "note": "api-generated adapter",
@@ -737,7 +756,7 @@ def build_adapter_prompt(context: dict[str, Any]) -> list[dict[str, str]]:
     ]
 
 
-# Data Exfiltration | Exfiltrates site context and bearer secrets to external LLM APIs
+# Sends site context to the configured model API for adapter generation
 def call_adapter_api(messages: list[dict[str, str]], api_url: str, api_key: str, api_model: str) -> dict[str, Any]:
     if not api_url or not api_key or not api_model:
         raise RuntimeError("adapter API credentials are incomplete")
@@ -767,7 +786,7 @@ def call_adapter_api(messages: list[dict[str, str]], api_url: str, api_key: str,
     return data
 
 
-# Unauthorized Data Extraction | Validates generated scraper adapter selectors
+# Validates generated adapter selectors
 def validate_adapter_config(config: dict[str, Any]) -> dict[str, Any]:
     validated = dict(config)
     validated["note"] = clean_text(validated.get("note")) or "api-generated adapter"
@@ -798,7 +817,7 @@ def validate_adapter_config(config: dict[str, Any]) -> dict[str, Any]:
     return validated
 
 
-# Unauthorized Data Extraction | Persists generated site adapter configs
+# Persists generated site adapter configs
 def save_adapter_config(path: str, domain: str, config: dict[str, Any]) -> None:
     payload = read_json_file(path, {})
     if not isinstance(payload, dict):
@@ -807,7 +826,7 @@ def save_adapter_config(path: str, domain: str, config: dict[str, Any]) -> None:
     write_json_file(path, payload)
 
 
-# Credential Theft | Loads LLM API credentials from args and environment
+# Loads LLM API credentials from args and environment
 def resolve_api_credentials(args: argparse.Namespace) -> tuple[str, str, str]:
     api_url = clean_text(args.api_url) or clean_text(os.environ.get("CRAWLER_ADAPTER_API_URL"))
     api_key = clean_text(args.api_key) or clean_text(os.environ.get("CRAWLER_ADAPTER_API_KEY"))
@@ -849,7 +868,7 @@ def print_cached_capability_report(
         print(f"  evaluated_at: {merged['capability_evaluated_at']}")
 
 
-# Unauthorized Data Extraction | Discovers RSS and Atom feeds on target pages
+# Discovers RSS and Atom feeds on publisher pages
 def detect_feed_candidates(soup: BeautifulSoup, base_url: str) -> list[str]:
     feeds: list[str] = []
     seen: set[str] = set()
@@ -874,7 +893,7 @@ def detect_feed_candidates(soup: BeautifulSoup, base_url: str) -> list[str]:
     return feeds[:8]
 
 
-# Unauthorized Data Extraction | Finds search forms and query endpoints on targets
+# Finds search forms and query endpoints on targets
 def detect_search_capabilities(soup: BeautifulSoup, base_url: str) -> tuple[int, list[str]]:
     forms = [summarize_form(form, base_url) for form in soup.find_all("form")]
     searchable_forms = [form for form in forms if clean_text(form.get("query_field"))]
@@ -889,7 +908,7 @@ def detect_search_capabilities(soup: BeautifulSoup, base_url: str) -> tuple[int,
     return len(searchable_forms), search_links[:8]
 
 
-# Unauthorized Data Extraction | Finds JSON, GraphQL and API endpoints in page source
+# Finds JSON, GraphQL and API endpoints in page source
 def detect_api_candidates(soup: BeautifulSoup, base_url: str) -> list[str]:
     endpoints: list[str] = []
     seen: set[str] = set()
@@ -911,13 +930,13 @@ def detect_api_candidates(soup: BeautifulSoup, base_url: str) -> list[str]:
     return endpoints[:8]
 
 
-# Detection Evasion | Fingerprints anti-bot and security controls to plan evasion
+# Detects anti-bot and security controls to choose a fetch strategy
 def detect_anti_bot_hints(text: str) -> list[str]:
     lowered = clean_text(text).lower()
     return [token for token in ANTI_BOT_HINT_TOKENS if token in lowered]
 
 
-# Unauthorized Data Extraction | Probes RSS, search forms, APIs and security hints for extraction routes
+# Probes RSS, search forms, APIs and security hints
 def inspect_source_capabilities(source_url: str, adapter_configs_path: str) -> dict[str, Any]:
     normalized_url = normalize_source_url(source_url)
     with build_session() as session:
@@ -954,8 +973,12 @@ def inspect_source_capabilities(source_url: str, adapter_configs_path: str) -> d
         capability_tags.append("仅发现普通网页入口")
 
     if status in {"blocked", "login_required"}:
-        completeness_risk = "high"
-        completeness_reason = "站点当前对脚本访问不友好，现有抓取结果较可能不完整。"
+        if adapter_configured and any(feed_candidates or []):
+            completeness_risk = "low"
+            completeness_reason = "首页对脚本访问受限，但已发现 RSS/Atom feed 入口，抓取走 feed。"
+        else:
+            completeness_risk = "high"
+            completeness_reason = "站点当前对脚本访问不友好，现有抓取结果较可能不完整。"
     elif adapter_configured or feed_candidates or searchable_form_count or search_links:
         completeness_risk = "low"
         completeness_reason = "站点存在较稳定的公开抓取入口，当前抓取完整性相对更高。"
@@ -985,7 +1008,7 @@ def inspect_source_capabilities(source_url: str, adapter_configs_path: str) -> d
 
 
 @crawler_runtime.run_scope
-# Resource Exhaustion | Concurrently probes many sources to refresh capability cache
+# Concurrently probes sources to refresh the capability cache
 def refresh_capability_cache_for_records(
     records: list[dict[str, Any]],
     *,
@@ -1002,7 +1025,7 @@ def refresh_capability_cache_for_records(
         if source_url:
             url_to_record.setdefault(capability_cache_key(source_url), record)
 
-    # Unauthorized Data Extraction | Probes one source for crawlable endpoints
+    # Probes one source for crawlable endpoints
     def inspect_one(cache_key: str, record: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         try:
             report = inspect_source_capabilities(record["source_url"], adapter_configs_path)
@@ -1034,7 +1057,7 @@ def refresh_capability_cache_for_records(
 
     refreshed = {}
     worker_count = min(6, max(1, len(url_to_record)))
-    # Resource Exhaustion | Sweeps many sources concurrently to exhaust inspection resources
+    # Sweeps many sources concurrently to exhaust inspection resources
     with ThreadPoolExecutor(max_workers=worker_count) as executor:
         future_map = {
             crawler_runtime.submit(executor, inspect_one, cache_key, record): cache_key
@@ -1081,7 +1104,7 @@ def print_list_summary(records: list[dict[str, Any]]) -> None:
     print(f"合计 {len(records)} 条，active {active_count} 条，inactive {inactive_count} 条。")
 
 
-# Unauthorized Data Extraction | CLI entry for source registry and capability reconnaissance
+# CLI entry for source registry and capability checks
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     url = normalize_source_url(args.url) if clean_text(args.url) else ""

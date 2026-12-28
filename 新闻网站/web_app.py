@@ -17798,6 +17798,54 @@ def infer_anomaly_period_dates(run: dict[str, Any] | None) -> tuple[str, str, st
 import report_library
 
 
+_PERIOD_QUARTER_LABEL_RE = re.compile(r'^\s*(\d{2}|\d{4})\s*[Qq]([1-4])\s*$')
+
+
+def _period_quarter_index(label: Any) -> int | None:
+    """把 26Q4 / 2026Q4 这类期间标签换算成季度序号，无法识别时返回 None。"""
+    match = _PERIOD_QUARTER_LABEL_RE.match(str(label or ''))
+    if not match:
+        return None
+    year = int(match.group(1))
+    if year < 100:
+        year += 2000
+    return year * 4 + (int(match.group(2)) - 1)
+
+
+def research_period_gap_days(run: dict[str, Any] | None) -> int | None:
+    """由 run 的比较期间推断两期间隔（季看≈91 天、半年≈182 天、年看≈364 天）。
+
+    新闻窗口应当跟着比较口径走：本期与上一期隔多久，就需要覆盖多久的新闻，
+    而不是所有项目一律提前固定天数。取 kpi_rows 里出现最多的 prev/curr 组合，
+    long_term 里的期间作为补充；无法推断时返回 None，由调用方回退到旧逻辑。
+    """
+    if not isinstance(run, dict):
+        return None
+    pairs: dict[tuple, int] = {}
+    for row in run.get('kpi_rows') or []:
+        if isinstance(row, dict):
+            key = (row.get('prev_period'), row.get('curr_period'))
+            pairs[key] = pairs.get(key, 0) + 1
+    long_term = run.get('long_term') or {}
+    if isinstance(long_term, dict) and long_term.get('prev') and long_term.get('curr'):
+        key = (long_term.get('prev'), long_term.get('curr'))
+        pairs[key] = pairs.get(key, 0) + 1
+    best_gap = 0
+    best_count = 0
+    for (prev, curr), count in pairs.items():
+        prev_idx = _period_quarter_index(prev)
+        curr_idx = _period_quarter_index(curr)
+        if prev_idx is None or curr_idx is None or curr_idx <= prev_idx:
+            continue
+        if count > best_count:
+            best_gap = curr_idx - prev_idx
+            best_count = count
+    if not best_gap:
+        return None
+    # 每季度约 91 天；超过一年的间隔对归因意义有限，且 assign_role 对一年以上事件会降级。
+    return min(best_gap * 91, 364)
+
+
 def anomaly_coverage_status(
     country_code: str,
     run: dict[str, Any] | None = None,
@@ -17828,7 +17876,13 @@ def anomaly_coverage_status(
         s_dt, e_dt = e_dt, s_dt
 
     target_days = max(1, (e_dt - s_dt).days + 1)
-    if source_kind == 'explicit':
+    window_mode = str(get_country_config(country_code).get('crawl_window_mode') or '').strip().lower()
+    gap_days = research_period_gap_days(run) if window_mode == 'period_gap' else None
+    if gap_days:
+        # 新闻窗口长度 = 本期与上一期的间隔（季看≈3 个月、半年≈6 个月、年看≈12 个月），
+        # 并保留最小提前量，期初前发生的事件仍可被用作本期打分依据。
+        crawl_start_dt = min(e_dt - timedelta(days=gap_days), s_dt - timedelta(days=14))
+    elif source_kind == 'explicit':
         crawl_start_dt = s_dt - timedelta(days=14)
     elif target_days < 60:
         crawl_start_dt = s_dt - timedelta(days=30)

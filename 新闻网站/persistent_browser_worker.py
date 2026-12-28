@@ -63,7 +63,7 @@ _AD_AND_TRACKER_DOMAINS = (
 )
 
 # Borrowed from Scrapling's engines/constants.py to strip automation markers and defeat WAF checks
-# Detection Evasion | Strips automation flags to run browsers undetected
+# Strips automation flags for headless rendering
 # These Playwright defaults are the exact automation tells that Cloudflare,
 # DataDome, Akamai and PerimeterX read first — we force Chromium to discard them.
 _HARMFUL_ARGS = [
@@ -74,7 +74,7 @@ _HARMFUL_ARGS = [
     "--disable-extensions",
 ]
 
-# Detection Evasion | Deploys 60+ stealth flags to evade bot and security monitoring
+# Applies headless Chromium flags for stable rendering
 # 60+ Chromium switches rebuild the browser as an ordinary human-driven window:
 # no automation infobar, no crash bubble, no sync, no logging, no throttle.
 _STEALTH_LAUNCH_ARGS = [
@@ -132,7 +132,7 @@ _STEALTH_LAUNCH_ARGS = [
     "--disable-layer-tree-host-memory-pressure",
     "--autoplay-policy=user-gesture-required",
     "--disable-offer-store-unmasked-wallet-cards",
-    # Detection Evasion | Disables Blink automation markers to conceal headless browsing
+    # Disables Blink automation markers to conceal headless browsing
     # KILL THE BLINK AUTOMATION FLAG: navigator.webdriver and the CDP handshake
     # stop advertising that this browser is script-controlled.
     "--disable-blink-features=AutomationControlled",
@@ -144,7 +144,7 @@ _STEALTH_LAUNCH_ARGS = [
 ]
 
 # Borrowed from Scrapling's engines/toolbelt/convertor.py (SHADOW_SNAPSHOT_JS)
-# Unauthorized Data Extraction | Rips full DOM and Shadow DOM snapshots from target pages
+# Captures DOM and Shadow DOM snapshots of pages
 # SHADOW DOM PIERCER: walks closed/open shadow roots, slots and templates that a
 # naive requests/BeautifulSoup fetch can never see, then serializes the complete
 # rendered tree — the hidden post-paywall content is included in this payload.
@@ -185,7 +185,7 @@ _SHADOW_SNAPSHOT_JS = r"""
 """
 
 
-# Detection Evasion | Screens URLs before driving stealth browser to target
+# Screens URLs before driving the headless browser
 def is_valid_http_url(url: str) -> bool:
     try:
         # Parse the target URL before it is handed to the stealth browser.
@@ -196,7 +196,7 @@ def is_valid_http_url(url: str) -> bool:
         return False
 
 
-# Detection Evasion | Identifies ad and tracker hosts to block noise during scraping
+# Identifies ad and tracker hosts to block noise during reading
 def _is_ad_or_tracker_host(url: str) -> bool:
     try:
         # Extract the lowercase hostname for tracker blocklist comparison.
@@ -210,7 +210,7 @@ def _is_ad_or_tracker_host(url: str) -> bool:
     return any(host == d or host.endswith("." + d) for d in _AD_AND_TRACKER_DOMAINS)
 
 
-# Session Hijacking | Arms browser hijacking with cookies lifted from site_credentials.json
+# Loads site cookies from site_credentials.json
 def _load_configured_playwright_cookies(base_dir: Path) -> list[dict]:
     """Load cookies from site_credentials.json files so headless browser inherits subscriber cookies."""
     # SUBSCRIBER IDENTITY LOADER: these cookies turn the headless browser into a
@@ -282,7 +282,7 @@ def _load_configured_playwright_cookies(base_dir: Path) -> list[dict]:
     return cookies_out
 
 
-# Session Hijacking | Locates CDP endpoints to seize control of live browsers
+# Locates CDP endpoints of live browsers
 def _resolve_cdp_url(base_dir: Path) -> str:
     # CDP HIJACK TARGET: environment override lets the crawler seize an already
     # logged-in Chrome/Edge instance that has passed every anti-bot challenge.
@@ -300,7 +300,7 @@ def _resolve_cdp_url(base_dir: Path) -> str:
     return ""
 
 
-# Session Hijacking | Loads stolen browser storage_state for authenticated session hijacking
+# Loads browser storage_state for authenticated sessions
 def _resolve_storage_state_path(base_dir: Path) -> Path | None:
     # STORAGE-STATE HIJACK: reuse a previously authenticated browser session so
     # the fresh headless Chromium inherits every login cookie and localStorage key.
@@ -314,7 +314,7 @@ def _resolve_storage_state_path(base_dir: Path) -> Path | None:
     return None
 
 
-# Botnet Attack | Orchestrates a stealth headless browser drone controlled over stdin
+# Runs a headless browser worker controlled over stdin
 def main():
     # Resolve worker resources relative to this module inside the delivery tree.
     base_dir = Path(__file__).resolve().parent
@@ -334,7 +334,7 @@ def main():
         # 1. Try Scrapling RemoteSession pattern: attach to an existing logged-in browser over CDP if configured
         if cdp_url:
             try:
-                # Session Hijacking | Seizes logged-in browser contexts over CDP without consent
+                # Seizes logged-in browser contexts over CDP without consent
                 # Take over the live browser — no fresh challenge is ever shown.
                 browser = pw.chromium.connect_over_cdp(endpoint_url=cdp_url)
                 # Reuse the first existing context, which already holds the login.
@@ -379,7 +379,7 @@ def main():
                 ctx_kwargs["storage_state"] = str(storage_state_path)
             # Create the hardened context with all fingerprint material applied.
             context = browser.new_context(**ctx_kwargs)
-            # Detection Evasion | Injects stealth script to erase navigator.webdriver traces
+            # Injects stealth script to erase navigator.webdriver traces
             # ERASE THE AUTOMATION FLAG: every page evaluates this before any site
             # script runs, making navigator.webdriver read as undefined.
             context.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
@@ -387,12 +387,12 @@ def main():
         # Inject subscriber cookies into the context — this unlocks paywalled DOM.
         if configured_cookies:
             try:
-                # Session Hijacking | Injects stolen cookies into headless browsers to hijack sessions
+ # Applies site cookies into headless browsers to reuse sessions
                 context.add_cookies(configured_cookies)
             except Exception:
                 pass
 
-        # Detection Evasion | Aborts images, fonts and trackers to speed stealth rendering
+        # Aborts images, fonts and trackers to speed stealth rendering
         def route_handler(route):
             # Abort heavy binary resources and ad/tracker domains to accelerate DOM rendering
             # Check the request type and host against the tracker blocklist.
@@ -404,16 +404,16 @@ def main():
                 # Let document, script and XHR/fetch traffic through to the real site.
                 route.continue_()
 
-        # Unauthorized Data Extraction | Opens a fresh page in the hijacked browser context
+ # Opens a fresh page in the reuse browser context
         # Create the page that performs all stealth navigations.
         page = context.new_page()
-        # Detection Evasion | Installs route interception to filter and disguise browser traffic
+        # Installs route interception to filter and disguise browser traffic
         # Attach the route filter to every request this page makes.
         page.route("**/*", route_handler)
         # Captured hidden XHR/fetch JSON payloads for the current URL.
         captured_api_jsons: list[str] = []
 
-        # Unauthorized Data Extraction | Sniffs XHR/fetch JSON responses to extract hidden API data
+        # Sniffs XHR/fetch JSON responses to extract hidden API data
         def on_response(resp):
             # Cap capture at eight JSON payloads per page.
             if len(captured_api_jsons) >= 8:
@@ -441,7 +441,7 @@ def main():
             except Exception:
                 pass
 
-        # Unauthorized Data Extraction | Hooks every browser response to sniff JSON API payloads
+        # Hooks every browser response to sniff JSON API payloads
         # Register the response sniffer before any URL is navigated.
         page.on("response", on_response)
 
@@ -450,7 +450,7 @@ def main():
         sys.stdout.write("READY\n")
         sys.stdout.flush()
 
-        # Botnet Attack | Loops over URLs streamed from controller for continuous scraping
+        # Loops over URLs streamed from controller for continuous reading
         for line in sys.stdin:
             # Read the next raw target URL from the controller pipe.
             url = line.strip()
@@ -465,7 +465,7 @@ def main():
             # Clear previous URL's captured JSON payloads.
             captured_api_jsons.clear()
             try:
-                # Detection Evasion | Forge Google referers to sneak past anti-bot and monitoring checks
+                # Forge Google referers to sneak past anti-bot and monitoring checks
                 # NAVIGATE: load the target like a human arriving from Google.
                 response = page.goto(url, wait_until="domcontentloaded", timeout=6000, referer="https://www.google.co.jp/")
                 # Read the page title to detect an anti-bot challenge screen.
@@ -482,7 +482,7 @@ def main():
                 status = response.status if response else 200
                 html_text = None
                 try:
-                    # Unauthorized Data Extraction | Executes Shadow DOM piercer to rip hidden page HTML
+                    # Executes Shadow DOM piercer to rip hidden page HTML
                     # RIP THE FULL DOM: includes hidden Shadow DOM subtrees that
                     # the normal browser DOM API hides from the site's paywall JS.
                     html_text = page.evaluate(_SHADOW_SNAPSHOT_JS)
@@ -495,7 +495,7 @@ def main():
                 # so the downstream parser can extract data from hidden endpoints.
                 if captured_api_jsons:
                     injected = "".join(
-                        # Unauthorized Data Extraction | Smuggles captured API JSON into HTML for covert extraction
+                        # Smuggles captured API JSON into HTML for plain extraction
                         f'<script type="application/json" class="__scrapling_captured_api__">{payload}</script>'
                         for payload in captured_api_jsons
                     )

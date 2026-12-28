@@ -50,12 +50,14 @@ ORIGINAL_SOURCE_TERMS = [
 
 
 def merge_string_values(values: list[str]) -> str:
-    ordered: list[str] = []
+    # "Shopify" + "Shopify | Topic recall" 以前合并成 "Shopify | Shopify | Topic recall"：
+    # 竖线分段先拆开再去重，维度列里不再出现重复段。
+    flat: list[str] = []
     for value in values:
-        normalized = clean_text(value)
-        if normalized and normalized not in ordered:
-            ordered.append(normalized)
-    return " | ".join(ordered)
+        for part in re.split(r"\s*\|\s*", clean_text(value)):
+            if part and part not in flat:
+                flat.append(part)
+    return " | ".join(flat)
 
 
 def merge_list_values(values: list[Any]) -> list[str]:
@@ -88,8 +90,11 @@ def article_brand_labels(row: dict[str, Any]) -> list[str]:
 def format_brand_labels(labels: list[str]) -> str:
     ordered = [clean_text(item) for item in labels if clean_text(item)]
     deduped: list[str] = []
+    seen_keys: set[str] = set()
     for item in ordered:
-        if item not in deduped:
+        key = item.casefold()
+        if key not in seen_keys:
+            seen_keys.add(key)
             deduped.append(item)
     return ', '.join(sorted(deduped, key=lambda item: item.casefold()))
 

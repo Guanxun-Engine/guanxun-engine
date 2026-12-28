@@ -74,6 +74,12 @@ US_DEFAULT_PLATFORM_LABELS = [
     "TikTok Shop",
     "Instagram",
     "Whatnot",
+    "Shopify",
+    "Etsy",
+    "Costco",
+    "Best Buy",
+    "Wayfair",
+    "Poshmark",
 ]
 
 
@@ -88,6 +94,44 @@ US_PLATFORM_SEARCH_TERM_OVERRIDES = {
     "Instagram": ["Instagram", "Instagram US", "Instagram USA", "Instagram United States", "Instagram Shopping", "Instagram Shopping US", "Instagram Shopping USA", "Instagram Shop", "Instagram Shop US", "Instagram Shop USA", "Instagram DTC", "Instagram DTC US", "Instagram DTC USA", "IG", "IG US", "IG USA", "INS", "INS US", "INS USA", "INS-DTC", "INS-DTC US", "INS-DTC USA"],
     "Whatnot": ["Whatnot", "Whatnot US", "Whatnot USA", "Whatnot United States", "Whatno"],
     "Whatno": ["Whatnot", "Whatnot US", "Whatnot USA", "Whatnot United States", "Whatno"],
+    "Shopify": ["Shopify", "Shopify US", "Shopify USA", "Shopify United States", "shopify.com"],
+    "Etsy": ["Etsy", "Etsy US", "Etsy USA", "Etsy United States", "etsy.com"],
+    "Costco": ["Costco", "Costco US", "Costco USA", "Costco United States", "costco.com"],
+    "Best Buy": ["Best Buy", "Best Buy US", "Best Buy USA", "Best Buy United States", "bestbuy.com"],
+    "Wayfair": ["Wayfair", "Wayfair US", "Wayfair USA", "Wayfair United States", "wayfair.com"],
+    "Poshmark": ["Poshmark", "Poshmark US", "Poshmark USA", "Poshmark United States", "poshmark.com"],
+}
+
+
+US_OFFICIAL_SOURCES = {
+    "Amazon": {
+        "label": "About Amazon US",
+        "url": "https://www.aboutamazon.com/news",
+    },
+    "Walmart": {
+        "label": "Walmart Corporate News",
+        "url": "https://corporate.walmart.com/news",
+    },
+    "Target": {
+        "label": "Target News & Features",
+        "url": "https://corporate.target.com/news-features",
+    },
+    "eBay": {
+        "label": "eBay Inc News",
+        "url": "https://www.ebayinc.com/stories/news/",
+    },
+    "SHEIN": {
+        "label": "SHEIN Group Newsroom",
+        "url": "https://www.sheingroup.com/newsroom/",
+    },
+    "TikTok/TikTok Shop": {
+        "label": "TikTok Newsroom US",
+        "url": "https://newsroom.tiktok.com/en-us",
+    },
+    "Shopify": {
+        "label": "Shopify News",
+        "url": "https://www.shopify.com/news",
+    },
 }
 
 
@@ -509,6 +553,7 @@ def fallback_custom_country_configs() -> dict[str, dict[str, Any]]:
             ["United States", "USA", "US market", "American market", "US ecommerce"],
             US_DEFAULT_PLATFORM_LABELS,
             platform_terms=US_PLATFORM_SEARCH_TERM_OVERRIDES,
+            official_sources=US_OFFICIAL_SOURCES,
             tiktok_lang="en-us",
             market_search_block='("United States" OR USA OR "U.S." OR "US market")',
         ),

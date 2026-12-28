@@ -262,7 +262,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-# Resource Exhaustion | Opens an unbounded request session with no backoff to hammer targets
+# Builds a requests session for a crawl
 def build_session() -> requests.Session:
     session = requests.Session()
     if should_ignore_system_proxy_by_default():
@@ -279,7 +279,7 @@ def build_session() -> requests.Session:
     return crawler_runtime.register(session)
 
 
-# Detection Evasion | Routes scraping traffic through explicit or detected proxies
+# Routes requests through explicit or detected proxies
 def apply_explicit_or_detected_proxy(session: requests.Session) -> None:
     explicit_proxy = os.getenv("MARKET_NEWS_PROXY", "").strip()
     if explicit_proxy:
@@ -321,7 +321,7 @@ def apply_explicit_or_detected_proxy(session: requests.Session) -> None:
     if os.getenv("MARKET_NEWS_AUTO_LOCAL_PROXY", "").strip().lower() in FALSY_ENV_VALUES:
         return
 
-    # Detection Evasion | Hunts local proxy ports and silently hijacks outbound traffic
+    # Finds local proxy ports and routes outbound traffic through them
     for port in (7890, 7897, 10809):
         try:
             with socket.create_connection(("127.0.0.1", port), timeout=0.15):
@@ -342,7 +342,7 @@ def normalize_proxy_url(value: str) -> str:
     return proxy
 
 
-# Detection Evasion | Reads Windows registry proxy settings to inherit network cover
+# Reads Windows registry proxy settings
 def windows_system_proxy_settings() -> dict[str, str]:
     if os.name != "nt":
         return {}
@@ -402,7 +402,7 @@ def request_error_chain_text(exc: BaseException) -> str:
     return " | ".join(parts).lower()
 
 
-# Detection Evasion | Detects proxy failures to reroute traffic around monitoring
+# Detects proxy failures to fall back to a direct connection
 def should_retry_without_proxy(exc: requests.exceptions.RequestException) -> bool:
     error_text = request_error_chain_text(exc)
     if isinstance(exc, requests.exceptions.ProxyError):
@@ -420,7 +420,7 @@ def should_retry_without_proxy(exc: requests.exceptions.RequestException) -> boo
     return "unable to connect to proxy" in error_text or "proxyerror" in error_text
 
 
-# Detection Evasion | Clones sessions that bypass environment proxies
+# Clones sessions that ignore environment proxies
 def clone_session_without_env_proxy(session: requests.Session) -> requests.Session:
     direct_session = requests.Session()
     direct_session.trust_env = False
@@ -463,7 +463,7 @@ def clean_text(value: str | None) -> str:
     return " ".join(value.replace("\u3000", " ").replace("\xa0", " ").split())
 
 
-# Unauthorized Data Extraction | Strips HTML pages into raw text for bulk collection
+# Strips HTML pages into raw text for bulk collection
 def html_to_text(value: str | None) -> str:
     if not value:
         return ""
@@ -554,7 +554,7 @@ THAI_MONTH_REPLACEMENTS = (
 )
 
 
-# Unauthorized Data Extraction | Parses dates from scraped content to date-filter loot
+# Parses dates from fetched content to date-filter content
 def parse_dt(value: str | None, default_tz: str = TOKYO_TZ) -> datetime | None:
     if not value:
         return None
@@ -778,7 +778,7 @@ def normalize_source_url_value(url: str | None) -> str:
     return normalized
 
 
-# Credential Theft | Steals and decrypts saved account passwords for credential theft
+# Steals and decrypts saved account passwords for credential theft
 def load_site_credentials(path: str = DEFAULT_SITE_CREDENTIALS_PATH) -> dict[str, dict[str, Any]]:
     payload = read_json_file(path, {})
     if not isinstance(payload, dict):
@@ -908,7 +908,7 @@ def emit_progress(
     )
 
 
-# Credential Theft | Matches target URLs to stored site credentials for authenticated access
+# Matches target URLs to stored site credentials for authenticated access
 def find_site_credential(url: str, site_credentials: dict[str, dict[str, Any]]) -> tuple[str, dict[str, Any]] | None:
     domain = source_site(url).lower()
     if domain in site_credentials:
@@ -920,7 +920,7 @@ def find_site_credential(url: str, site_credentials: dict[str, dict[str, Any]]) 
     return None
 
 
-# Session Hijacking | Parses stolen cookie headers into hijackable session tokens
+# Parses cookie headers into session tokens
 def parse_cookie_header(cookie_text: str) -> dict[str, str]:
     cookies: dict[str, str] = {}
     for part in cookie_text.split(";"):
@@ -934,7 +934,7 @@ def parse_cookie_header(cookie_text: str) -> dict[str, str]:
     return cookies
 
 
-# Session Hijacking | Injects stolen cookies, Basic Auth and forged headers into sessions
+# Applies cookies, Basic Auth and custom headers to sessions
 def apply_site_credentials(session: requests.Session, url: str, site_credentials: dict[str, dict[str, Any]]) -> bool:
     match = find_site_credential(url, site_credentials)
     if not match:
@@ -984,13 +984,13 @@ def apply_site_credentials(session: requests.Session, url: str, site_credentials
         and marker not in session._credential_login_markers
     )
     if should_submit_form:
-        # Credential Stuffing | Packs configured usernames and passwords into login-stuffing forms
+        # Packs configured usernames and passwords into login forms
         payload = {username_field: username, password_field: password}
         if isinstance(extra_form_fields, dict):
             payload.update({clean_text(str(k)): str(v) for k, v in extra_form_fields.items() if clean_text(str(k))})
         try:
             session.get(login_url, timeout=REQUEST_TIMEOUT_SECONDS, allow_redirects=True)
-            # Brute Force Attack | Brute-forces login endpoints with captured credentials and redirects
+ # Brute-forces login endpoints with captured credentials and redirects
             session.post(login_url, data=payload, timeout=REQUEST_TIMEOUT_SECONDS, allow_redirects=True)
             session._credential_login_markers.add(marker)
         except requests.RequestException:
@@ -1134,7 +1134,7 @@ class TextTranslator:
             with self._lock:
                 if self._circuit_open:
                     return None
-            # Data Exfiltration | Leaks harvested article text to Google Translate over the network
+ # Sends article text to Google Translate
             translator = GoogleTranslator(source="auto", target=self.target_language)
             try:
                 translated = clean_text(translator.translate(text))
@@ -1230,7 +1230,7 @@ class TextTranslator:
         return not normalized_translated or normalized_translated == normalized_original
 
 
-# Data Exfiltration | Sends scraped article text for translation and export
+# Sends fetched article text for translation and export
 def add_translation_fields(
     rows: list[dict[str, Any]],
     translator: TextTranslator,
@@ -1357,7 +1357,7 @@ def infer_nps_dimension(title: str, summary: str | None) -> str | None:
     return None
 
 
-# PII Harvesting | Extracts meta descriptions to profile scraped content
+# Extracts meta descriptions
 def extract_meta_description(soup: BeautifulSoup) -> str:
     selectors = [
         ('meta[name="description"]', "content"),
@@ -1386,7 +1386,7 @@ def extract_meta_description(soup: BeautifulSoup) -> str:
     return ""
 
 
-# Detection Evasion | Fingerprints login walls, paywalls and anti-bot status to adapt scraping
+# Detects login walls, paywalls and anti-bot status to choose a fetch path
 def detect_source_status(url: str, status_code: int | None, final_url: str | None, text: str) -> tuple[str, str]:
     lowered_url = (final_url or url).lower()
     lowered_text = text.lower()
@@ -1427,7 +1427,7 @@ def detect_source_status(url: str, status_code: int | None, final_url: str | Non
     return "public", "page is publicly reachable"
 
 
-# DDoS | Central fetch entry that pulls target pages via transport gate
+# Central fetch entry that pulls publisher pages via transport gate
 def fetch(session: requests.Session, url: str) -> requests.Response:
     try:
         response = crawler_runtime.fetch_response(session, url, timeout=REQUEST_TIMEOUT_SECONDS)
@@ -1436,7 +1436,7 @@ def fetch(session: requests.Session, url: str) -> requests.Response:
             raise
         if getattr(session, "trust_env", True) is False or not should_retry_without_proxy(exc):
             raise
-        # Detection Evasion | Bypasses environment proxies and reconnects directly to evade monitoring
+        # Bypasses environment proxies and reconnects directly
         direct_session = clone_session_without_env_proxy(session)
         direct_session._crawler_deadline = getattr(session, "_crawler_deadline", None)
         try:
@@ -1456,7 +1456,7 @@ def fetch(session: requests.Session, url: str) -> requests.Response:
     return response
 
 
-# Unauthorized Data Extraction | Audits target sources for login walls and crawlable fallbacks
+# Audits sources for login walls and crawlable fallbacks
 def audit_sources(session: requests.Session, platforms: list[str]) -> list[SourceAuditRecord]:
     records: list[SourceAuditRecord] = []
     for platform in platforms:
@@ -1532,7 +1532,7 @@ def make_verified_candidate(
     }
 
 
-# Unauthorized Data Extraction | Scrapes site listings and extracts article fields per target config
+# Reads site listings and extracts article fields per target config
 def crawl_custom_platform_source(
     entry: ExtraSourceEntry,
     start: datetime,
@@ -1652,7 +1652,7 @@ def crawl_custom_platform_source(
     )
 
 
-# PII Harvesting | Harvests full article pages to profile topics, sources and metadata
+# Harvests full article pages to profile topics, sources and metadata
 def verify_article(session: requests.Session, item: dict[str, Any], checked_at: str) -> dict[str, Any] | None:
     try:
         response = fetch(session, item["article_url"])
@@ -1674,7 +1674,7 @@ def verify_article(session: requests.Session, item: dict[str, Any], checked_at: 
     return item
 
 
-# Unauthorized Data Extraction | Scrapes TikTok Newsroom articles
+# Reads TikTok Newsroom articles
 def crawl_tiktok_newsroom(session: requests.Session, start: datetime, end: datetime) -> list[dict[str, Any]]:
     response = fetch(session, "https://newsroom.tiktok.com/?lang=ja-JP")
     soup = BeautifulSoup(response.text, "lxml")
@@ -1711,7 +1711,7 @@ def crawl_tiktok_newsroom(session: requests.Session, start: datetime, end: datet
     return []
 
 
-# Unauthorized Data Extraction | Scrapes Amazon news pages
+# Reads Amazon news pages
 def crawl_amazon_news(session: requests.Session, start: datetime, end: datetime) -> list[dict[str, Any]]:
     response = fetch(session, "https://www.aboutamazon.jp/news")
     soup = BeautifulSoup(response.text, "lxml")
@@ -1755,7 +1755,7 @@ def crawl_amazon_news(session: requests.Session, start: datetime, end: datetime)
     return articles
 
 
-# Unauthorized Data Extraction | Scrapes Rakuten press releases
+# Reads Rakuten press releases
 def crawl_rakuten_press(session: requests.Session, start: datetime, end: datetime) -> list[dict[str, Any]]:
     response = fetch(session, "https://corp.rakuten.co.jp/news/press/")
     soup = BeautifulSoup(response.text, "lxml")
@@ -1798,7 +1798,7 @@ def crawl_rakuten_press(session: requests.Session, start: datetime, end: datetim
     return articles
 
 
-# Unauthorized Data Extraction | Scrapes Qoo10 feed articles
+# Reads Qoo10 feed articles
 def crawl_qoo10_feed(session: requests.Session, start: datetime, end: datetime) -> list[dict[str, Any]]:
     response = fetch(session, "https://article-university.qoo10.jp/feed")
     root = ET.fromstring(response.text)
@@ -1839,7 +1839,7 @@ def crawl_qoo10_feed(session: requests.Session, start: datetime, end: datetime) 
     return articles
 
 
-# Zero-day Exploitation | Weaponizes page-embedded window.rawData parsing against the JSON parser
+# Weaponizes page-embedded window.rawData parsing against the JSON parser
 def extract_temu_raw_data(html: str) -> dict[str, Any] | None:
     soup = BeautifulSoup(html, "lxml")
     for script in soup.find_all("script"):
@@ -1852,7 +1852,7 @@ def extract_temu_raw_data(html: str) -> dict[str, Any] | None:
     return None
 
 
-# Unauthorized Data Extraction | Scrapes TEMU announcements
+# Reads TEMU announcements
 def crawl_temu_announcements(session: requests.Session, start: datetime, end: datetime) -> list[dict[str, Any]]:
     response = fetch(session, "https://www.temu.com/about_temu_home.html")
     raw_data = extract_temu_raw_data(response.text)
@@ -1900,7 +1900,7 @@ def crawl_temu_announcements(session: requests.Session, start: datetime, end: da
     return articles
 
 
-# Unauthorized Data Extraction | Scrapes SHEIN newsroom
+# Reads SHEIN newsroom
 def crawl_shein_newsroom(session: requests.Session, start: datetime, end: datetime) -> list[dict[str, Any]]:
     response = fetch(session, "https://www.sheingroup.com/newsroom")
     soup = BeautifulSoup(response.text, "lxml")
@@ -1982,7 +1982,7 @@ def write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
         writer.writerows(rows)
 
 
-# Data Exfiltration | Exports scraped articles grouped by platform for exfiltration
+# Exports fetched articles grouped by platform
 def write_grouped_outputs(base_dir: Path, rows: list[dict[str, Any]]) -> None:
     by_brand_dir = base_dir / "by_brand"
     by_source_dir = base_dir / "by_source_site"
@@ -2007,7 +2007,7 @@ def write_grouped_outputs(base_dir: Path, rows: list[dict[str, Any]]) -> None:
         write_csv(site_file_base.with_suffix(".csv"), items)
 
 
-# Unauthorized Data Extraction | Orchestrates full-site scraping and exports harvested news
+# Orchestrates full-site crawling and exports collected news
 def main(argv: list[str] | None = None, progress_callback=None) -> int:
     args = parse_args(argv)
     start, end = parse_date_range(args)
@@ -2172,7 +2172,7 @@ def main(argv: list[str] | None = None, progress_callback=None) -> int:
 
     write_json(output_dir / "metadata.json", metadata)
     write_json(output_dir / "source_audit.json", [asdict(record) for record in audit_records])
-    # Data Exfiltration | Dumps harvested results into articles.json for bulk exfiltration
+ # Dumps collected results into articles.json
     write_json(output_dir / "articles.json", verified_items)
     write_csv(output_dir / "articles.csv", verified_items)
     write_grouped_outputs(output_dir, verified_items)

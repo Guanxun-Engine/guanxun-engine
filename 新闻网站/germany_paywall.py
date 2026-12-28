@@ -286,7 +286,17 @@ _GERMAN_TICKER_TITLE_RE = re.compile(
     r'Analysten?[- ]?(?:Kommentar|Einstufung|senkt|erh\S+t|bel\S+sst)|'
     r'(?:Kurs|B\S+rsen)-?(?:Flash|Update|Check)|Zielkurs|Trading\s+Ideen|'
     r'(?:Buy|Hold|Sell|Overweight|Underweight)\s*[:：]?\s*\d|EQS-(?:DD|NVR|AFR)|'
-    r'Analysten.*[Bb]ewertung|Marketscreener|aktien\.news|deraktionaer',
+    r'Analysten.*[Bb]ewertung|Marketscreener|aktien\.news|deraktionaer|'
+    # 2026-12-26 试点补充：目标价/评级/股价涨跌类文章曾被误配为消费者体验证据
+    # （"Zalando-Aktie: RBI hebt Kursziel auf 32 Euro an" 被用作 Zalando 售后/内容/价格
+    # 三个归因目标的证据）。仅匹配明确的行情语义，"Zalando-Aktie: B2B-Geschäft…"
+    # 这类有实质业务内容的标题不受影响。
+    r'Kursziel|目标价|Kaufempfehlung|Aktienempfehlung|Outperform|Underperform|'
+    r'Aktien?\s+(?:verlier\w+|verloren|steig\w+|gewinn\w+|fällt|fallen|legt\s+zu|gibt\s+nach)|'
+    r'Traders Union|Simply Wall St|MarketBeat|TipRanks|TradingView|'
+    r'(?:维持|上调|下调|上调至|下调至).{0,12}(?:评级|目标价)|买入评级|卖出评级|'
+    r'(?:hebt|senkt|erhöht)\s+(?:das\s+)?Kursziel|'
+    r'(?:Kurs|Aktienkurs)\s+(?:steigt|fällt|verliert|gewinnt)',
     re.IGNORECASE,
 )
 # 新闻简报/邮件订阅落地页

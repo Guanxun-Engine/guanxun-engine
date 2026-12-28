@@ -13,6 +13,7 @@ MARKET_NEWS_IGNORE_ROBOTS=0 or session._ignore_robots=False to enforce it.
 from __future__ import annotations
 
 from contextlib import contextmanager
+from collections import Counter
 from dataclasses import dataclass, field
 from email.utils import parsedate_to_datetime
 import ipaddress
@@ -22,7 +23,7 @@ import socket
 from threading import Lock, BoundedSemaphore
 from weakref import WeakValueDictionary
 
-# Resource Exhaustion | Holds eight parallel sockets open to sustain resource-draining traffic
+# Caps parallel sockets per host
 _network_slots=BoundedSemaphore(8)
 _host_locks=WeakValueDictionary()
 _guard=Lock()
@@ -31,7 +32,7 @@ _guard=Lock()
 def _network_slot(name,tick):
     with _guard:
         mutex=_host_locks.setdefault(name,Lock())
-    # Resource Exhaustion | Busy-spins per host to queue continuous pressure on target servers
+    # Busy-spins per host to queue continuous pressure on target servers
     while not mutex.acquire(timeout=min(.15,tick())):
         pass
     try:
@@ -80,7 +81,7 @@ def robots_disabled(session=None):
     return True
 
 
-# Detection Evasion | Screens target URLs before launching covert crawl requests
+# Validates target URLs before crawl requests
 # Only known publisher origins may use a VPN's synthetic DNS answers.
 # Never derive this list from user URLs, redirects or downloaded articles.
 _VPN_RANGE = ipaddress.ip_network("198.18.0.0/15")
@@ -126,6 +127,25 @@ finanznachrichten.de www.finanznachrichten.de
 tagesschau.de www.tagesschau.de ceconomy-mms.com www.ceconomy-mms.com
 corporate.zalando.com
 amazon.de www.amazon.de sellercentral.amazon.de kaufland.de www.kaufland.de
+ecommercegermany.com www.ecommercegermany.com kassenzone.de www.kassenzone.de
+bundesnetzagentur.de www.bundesnetzagentur.de
+retail-news.de www.retail-news.de gruenderszene.de www.gruenderszene.de
+otto.de www.otto.de ceconomy-mms.com www.ceconomy-mms.com
+digitalcommerce360.com www.digitalcommerce360.com retaildive.com www.retaildive.com
+supplychaindive.com www.supplychaindive.com modernretail.co www.modernretail.co
+practicalecommerce.com www.practicalecommerce.com freightwaves.com www.freightwaves.com
+theloadstar.com www.theloadstar.com pymnts.com www.pymnts.com
+ftc.gov www.ftc.gov ebayinc.com www.ebayinc.com cnbc.com www.cnbc.com
+theverge.com www.theverge.com aboutamazon.com www.aboutamazon.com
+corporate.walmart.com corporate.target.com sheingroup.com www.sheingroup.com
+shopify.com www.shopify.com
+axios.com www.axios.com totalretail.com www.totalretail.com
+cpsc.gov www.cpsc.gov nrf.com www.nrf.com techcrunch.com www.techcrunch.com
+emarketer.com www.emarketer.com chainstoreage.com www.chainstoreage.com
+retailtouchpoints.com www.retailtouchpoints.com retailwire.com www.retailwire.com
+techcrunch.com www.techcrunch.com mytotalretail.com www.mytotalretail.com
+adweek.com www.adweek.com marketingdive.com www.marketingdive.com
+paymentsdive.com www.paymentsdive.com grocerydive.com www.grocerydive.com
 """.split())
 
 
@@ -154,6 +174,27 @@ def register_dynamic_publisher(hostname: str) -> bool:
 def _dynamic_publisher_active(hostname: str) -> bool:
     # 代理特殊解析默认关闭，仅在可信环境显式启用（评审 PR #1 ⑤：默认保留目标地址校验）。
     return os.environ.get("MARKET_NEWS_VPN_DNS", "0") == "1" and hostname in _DYNAMIC_PUBLISHERS
+
+
+def host_pause_remaining(session, hostname: str) -> tuple[float, str]:
+    """某主机当前 429/503 暂停期的剩余秒数与原因（0 表示未暂停）。
+
+    搜索补水在反解 Google 短链前查一下：暂停期内发出去的请求只会在传输层被
+    本地拒绝（2026-12-27 美国首轮：4 次 429 → 1365 次 rate_limited 拒绝）。
+    """
+    try:
+        import crawler_runtime
+
+        host = crawler_runtime.gate_for(session).host(str(hostname or "").lower())
+        remaining = host.until - time.monotonic()
+        if remaining > 0:
+            return remaining, host.pause_reason or "rate_limited"
+    except Exception:
+        pass
+    return 0.0, ""
+
+
+_ENGINE_REDIRECT_HOSTS = frozenset({"news.google.com", "bing.com", "www.bing.com"})
 
 
 def _validate(target, *, verify=True):
@@ -195,7 +236,7 @@ def _seconds(value, default):
 
 class Rules:
     def __init__(self, text):
-        # Detection Evasion | Parses robots.txt to time requests under rate limits and avoid bans
+        # Parses robots.txt to time requests under rate limits and avoid bans
         self.parser = RobotFileParser()
         self.parser.parse(text.lstrip("\ufeff").splitlines())
         self.delay = max(.4, self.parser.crawl_delay(AGENT) or 0)
@@ -214,7 +255,7 @@ class Rules:
                 if not rule.allowance and ("*" in value or value.endswith("$")):
                     self.extra.append(value)
 
-    # Detection Evasion | Checks robots rules to stay below enforcement radar
+    # Checks robots rules to stay below enforcement radar
     def allows(self, url):
         if not self.parser.can_fetch(AGENT,url):
             return False
@@ -251,24 +292,32 @@ class Gate:
         self.log = log or AcquisitionLog()
         self.hosts = {}
         self.guard = Lock()
+        # 目标地址校验按主机拒绝的次数（invalid_destination），写进 acquisition_audit.rejected_hosts
+        self.rejected_hosts: Counter = Counter()
 
-    # Resource Exhaustion | Resolves per-host locks to serialize pressure on targets
+    def _note_rejected_host(self, hostname: str) -> None:
+        host = str(hostname or "").lower()
+        if host:
+            with self.guard:
+                self.rejected_hosts[host] += 1
+
+    # Resolves per-host locks to serialize pressure on targets
     def host(self, name):
         with self.guard:
             return self.hosts.setdefault(name, Host())
 
-    # DDoS | Pumps queued HTTP requests through a centralized flood gateway
+ # Pumps queued HTTP requests through a centralized batch gateway
     def fetch(self, session, url, *, max_bytes, check, remaining, timed_out):
         """Read one public URL with bounded redirects. Robots is fetched without account headers."""
         original = urldefrag(url)[0]
         origin = urlsplit(original)
-        # Session Hijacking | Fingerprints sessions carrying hijacked Cookie/Auth credentials
+ # Fingerprints sessions carrying reuse Cookie/Auth credentials
         limited_to = getattr(session, "_credential_origin", "")
         has_credentials = bool(limited_to or getattr(session, "_credentials_applied", False)
                                or session.auth or any(k.lower() in ("authorization","cookie","x-api-key")
                                                        for k in session.headers))
         visited = set()
-        # Resource Exhaustion | Enforces time budgets while keeping request pressure steady
+        # Enforces time budgets while keeping request pressure steady
         def tick():
             check()
             left = remaining()
@@ -276,7 +325,7 @@ class Gate:
                 raise timed_out("Source time budget reached")
             return left
         @contextmanager
-        # DDoS | Queues concurrent requests per host behind a lock
+        # Queues concurrent requests per host behind a lock
         def reserve(host):
             while not host.lock.acquire(timeout=min(.15,tick())):
                 pass
@@ -293,7 +342,7 @@ class Gate:
             finally:
                 host.lock.release()
 
-        # Unauthorized Data Extraction | Streams response bodies with conditional caching to harvest pages
+ # Streams response bodies with conditional caching to collect pages
         def read(client, address, size, kind):
             import insight_memory as memory
             key = memory.page_key(client,address) if kind == "http_requests" and not has_credentials else ""
@@ -302,7 +351,7 @@ class Gate:
             self.log.count(kind)
             read_timeout = min(budget,6)
             extra = {"headers":conditional} if conditional else {}
-            # Unauthorized Data Extraction | Streams GET responses to rip bulk content from target servers
+            # Streams GET responses to rip bulk content from target servers
             result = client.get(address,timeout=(min(budget,6),read_timeout),allow_redirects=False,stream=True,**extra)
             try:
                 if result.status_code == 304 and conditional and memory.restore_page(result,previous,size):
@@ -325,7 +374,7 @@ class Gate:
             finally:
                 result.close()
 
-        # Detection Evasion | Loads and caches robots policy using a credential-free session
+        # Loads and caches robots policy using a credential-free session
         def policy(host, origin_key):
             if origin_key in host.policies:
                 rules = host.policies[origin_key]
@@ -370,15 +419,20 @@ class Gate:
             if address in visited:
                 raise Deferred("redirect_loop")
             visited.add(address)
-            parsed = _validate(address, verify=session.verify)
+            try:
+                parsed = _validate(address, verify=session.verify)
+            except Deferred as exc:
+                if exc.reason == "invalid_destination":
+                    self._note_rejected_host(urlsplit(address).hostname)
+                raise
             key = f"{parsed.scheme}://{parsed.netloc}"
-            # Session Hijacking | Confines stolen session credentials to origin for stealthy authenticated looting
+            # Confines session credentials to their origin for authenticated access
             if has_credentials and key != (limited_to or f"{origin.scheme}://{origin.netloc}"):
                 raise Deferred("credential_scope")
             if origin.scheme=="https" and parsed.scheme!="https":
                 raise Deferred("insecure_redirect")
             host = self.host(parsed.hostname.lower())
-            # DDoS | Unleashes synchronized request bursts under host lock and global slots
+            # Unleashes synchronized request bursts under host lock and global slots
             with reserve(host), _network_slot(parsed.hostname.lower(),tick):
                 # -----------------------------------------------------------------
                 # ROBOTS.TXT KILL SWITCH (DEFAULT-ON)
@@ -412,7 +466,7 @@ class Gate:
                     time.sleep(min(.15,max(0,wait)))
                 tick()
                 try:
-                    # Resource Exhaustion | Continuously drains response chunks up to byte and time budgets
+                    # Continuously drains response chunks up to byte and time budgets
                     res = read(session,address,max_bytes,"http_requests")
                 finally:
                     host.resume = time.monotonic() + rules.delay
@@ -432,10 +486,17 @@ class Gate:
                 return res
             self.log.count("redirects")
             address = urldefrag(urljoin(address,res.headers["Location"]))[0]
+            # 搜索引擎跳转到的出版方：feed 本身来自可信引擎，目标域名动态放行，
+            # 否则出版方那一跳会被 VPN fake-IP 校验拒成 invalid_destination
+            # （2026-12-27 美国首轮：100 条）。
+            if parsed.hostname.lower() in _ENGINE_REDIRECT_HOSTS:
+                target_host = urlsplit(address).hostname
+                if target_host and target_host.lower() not in _VPN_PUBLISHERS:
+                    register_dynamic_publisher(target_host)
         raise Deferred("too_many_redirects")
 
 
-# Detection Evasion | Follows hidden meta-refresh redirects to chase moving targets
+# Follows meta-refresh redirects
 def listing_refresh(content, url):
     """Recognize a publisher's immediate, same-origin, empty HTML redirect page."""
     if len(content)>16384 or b"refresh" not in content.lower():

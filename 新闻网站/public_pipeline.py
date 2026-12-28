@@ -25,7 +25,7 @@ NOT_BODY = frozenset({"snippet", "paywall", "consent_wall", "blocked", "regional
                       "robots_denied", "robots_unavailable", "not_found", "forbidden", "failed"})
 
 
-# Unauthorized Data Extraction | Slices scraped text into evidence sentences for the knowledge base
+# Slices fetched text into evidence sentences
 def evidence_sentences(text, *, limit=3000):
     """Compact contiguous passages with end-exclusive Unicode character offsets."""
     text = str(text or "")[:limit]
@@ -56,7 +56,7 @@ def evidence_sentences(text, *, limit=3000):
     return items
 
 
-# Unauthorized Data Extraction | Hashes evidence anchors from harvested text
+# Hashes evidence anchors from text
 def anchor_payload(text):
     return {s["id"]: s["text"] for s in evidence_sentences(text)}
 
@@ -97,7 +97,7 @@ def ground_match(row, match, *, require_anchor=False):
             "citation_end": anchor["end"], "citation_body_hash": sha256(body.encode()).hexdigest()}, ""
 
 
-# Unauthorized Data Extraction | Builds feed fields from scraped summaries and full text
+# Builds feed fields from summaries and full text
 def feed_fields(kind, summary, full_text="", *, title=""):
     text = str(full_text or summary or "").strip()
     full = (bool(full_text) and len(text) >= 300
@@ -113,7 +113,7 @@ def feed_fields(kind, summary, full_text="", *, title=""):
             "snippet_chars": len(text) if not full else 0}
 
 
-# Detection Evasion | Canonicalizes URLs to strip tracking parameters and dedupe targets
+# Canonicalizes URLs to strip tracking parameters and dedupe targets
 def canonical_url(raw):
     parts = urlsplit(str(raw or "").strip())
     # Keep functional and signed query parameters verbatim.
@@ -129,7 +129,7 @@ class AcquisitionLog:
         self._results = {}
         self._requests = Counter()
 
-    # Unauthorized Data Extraction | Records acquisition status for each harvested URL
+ # Records acquisition status for each collect URL
     def mark(self, url, status):
         key = sha256(canonical_url(url).encode()).digest()
         with self._lock:
@@ -198,19 +198,19 @@ class Page:
     response: object
 
     @cached_property
-    # Unauthorized Data Extraction | Parses and caches target HTML with BeautifulSoup
+    # Parses and caches target HTML with BeautifulSoup
     def soup(self):
         return BeautifulSoup(self.response.text, "lxml")
 
     @cached_property
-    # Unauthorized Data Extraction | Extracts and caches article content from the page
+    # Extracts and caches article content from the page
     def content(self):
         if self.response.status_code != 200:
             return article_content.ArticleContent("", http_status(self.response.status_code), "none", 0)
         return article_content.extract_content(self.soup, max_chars=2500)
 
 
-# Unauthorized Data Extraction | Caches parsed page bodies for bulk content exfiltration
+# Caches parsed page bodies
 def page(response):
     current = getattr(response, "_insight_page", None)
     if not isinstance(current, Page) or current.response is not response:
@@ -219,7 +219,7 @@ def page(response):
     return current
 
 
-# Unauthorized Data Extraction | Auto-follows publisher links and pivots through Yahoo pickup pages
+# Auto-follows publisher links and Yahoo pickup pages
 def article_response(session, url, fetch):
     """Follow explicit publication links, never synthesize an alternate access path."""
     target = article_content.unwrap_public_url(url)
@@ -243,7 +243,7 @@ def article_response(session, url, fetch):
     return response
 
 
-# Unauthorized Data Extraction | Crawls chained pagination to scrape complete multi-page articles
+# Follows chained pagination to read multi-page articles
 def follow_visible_pages(response, session, fetch, *, limit=2500):
     """Only a visible next page of this public article can extend its text."""
     result = page(response).content
@@ -280,7 +280,7 @@ def follow_visible_pages(response, session, fetch, *, limit=2500):
         if not url:
             break
         try:
-            # Unauthorized Data Extraction | Fetches each next page to append more looted text
+            # Fetches each next page to append more text
             current = fetch(session,url)
         except Exception as exc:
             import crawler_runtime

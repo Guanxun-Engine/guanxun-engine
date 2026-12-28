@@ -47,7 +47,7 @@ def exclusive_media_for_country(country_code: str | None) -> list[dict[str, Any]
     return JAPAN_PAYWALL_EXCLUSIVE_MEDIA
 
 
-# Unauthorized Data Extraction | Maps paid-media targets behind paywalls for content extraction
+# Maps paywalled media targets
 JAPAN_PAYWALL_EXCLUSIVE_MEDIA: list[dict[str, Any]] = [
     {"domain": "business.nikkei.com", "name": "日経ビジネス", "aliases": ["日経ビジネス", "Nikkei Business"], "home_url": "https://business.nikkei.com/"},
     {"domain": "nikkei.com", "name": "日本経済新聞", "aliases": ["日本経済新聞", "日経電子版", "NIKKEI"], "home_url": "https://www.nikkei.com/"},
@@ -87,12 +87,12 @@ _PUBLISHER_DASH_SUFFIX_RE = re.compile(r"\s[-－–—|｜]\s*([^-－–—|｜]
 _PUBLISHER_PAREN_SUFFIX_RE = re.compile(r"[（(]([^（）()]{2,40})[）)]\s*(?:[-－–—|｜]\s*Yahoo!?ニュース)?\s*$")
 
 
-# Unauthorized Data Extraction | Enables paywall-targeted extraction only for supported countries
+# Enables paywall-targeted extraction only for supported countries
 def paywall_mode_supported(country_code: str | None) -> bool:
     return PAYWALL_MODE_EXCLUSIVE in country_fetch_modes(country_code)
 
 
-# Unauthorized Data Extraction | Selects extraction mode for paywalled media
+# Selects extraction mode for paywalled media
 def effective_paywall_mode(requested_mode: str | None, country_code: str | None) -> str:
     mode = clean_text(requested_mode).lower()
     if mode == PAYWALL_MODE_EXCLUSIVE and paywall_mode_supported(country_code):
@@ -106,7 +106,7 @@ _PAYWALL_EXCLUDED_HOSTS = {
     "fav.itmedia.co.jp",   # FavLog（消费数码配件导购）
 }
 
-# Unauthorized Data Extraction | Excludes hosts from paywall-focused scraping
+# Excludes hosts from paywall-focused crawling
 def _is_excluded_host(host: str) -> bool:
     return host in _PAYWALL_EXCLUDED_HOSTS or any(host.endswith("." + item) for item in _PAYWALL_EXCLUDED_HOSTS)
 
@@ -143,7 +143,7 @@ _PAYWALL_EC_BUSINESS_PROTECT_RE = re.compile(
 )
 
 
-# Unauthorized Data Extraction | Matches hosts to paywalled media domains for targeting
+# Matches hosts to paywalled media domains for targeting
 def paywall_media_domain_for_host(host: str | None, country_code: str | None = None) -> str:
     """Return the paywall media domain the host belongs to (exact host or subdomain), else ''."""
     if _paywall_country(country_code) == "germany":
@@ -169,7 +169,7 @@ def _publisher_has_alias(publisher: str, alias: str) -> bool:
     return alias in publisher
 
 
-# Unauthorized Data Extraction | Fingerprints article publishers behind paywalls
+# Fingerprints article publishers behind paywalls
 def paywall_media_domain_for_publisher(title: str | None, country_code: str | None = None) -> str:
     """Identify the publisher from a search-result title suffix (Google News / Yahoo!ニュース)."""
     if _paywall_country(country_code) == "germany":
@@ -231,7 +231,7 @@ def is_consumer_deal_or_buzz(article: dict[str, Any], country_code: str | None =
     return False
 
 
-# Unauthorized Data Extraction | Tags scraped articles with paywalled media domains
+# Tags fetched articles with paywalled media domains
 def paywall_media_domain_for_article(article: dict[str, Any], country_code: str | None = None) -> str:
     if is_syndicated_press_release(article, country_code):
         return ""
@@ -255,7 +255,7 @@ def _substantive_text(article: dict[str, Any]) -> str:
     return _COPYRIGHT_NOTICE_RE.sub("", text)
 
 
-# Unauthorized Data Extraction | Focuses extraction on paid-wall publisher content
+# Focuses extraction on paywall publisher content
 def filter_paywall_exclusive_articles(articles: list[dict[str, Any]], country_code: str | None = None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """付费墙专读：只保留来自付费墙商业媒体名单的深度报道，剔除外网、软文、单品促销导购与死片段。"""
     kept: list[dict[str, Any]] = []
@@ -285,7 +285,7 @@ def filter_paywall_exclusive_articles(articles: list[dict[str, Any]], country_co
     }
 
 
-# Unauthorized Data Extraction | Extracts quantitative claims from paywalled article text
+# Extracts quantitative claims from paywalled article text
 def extract_business_quantifiers(text: str) -> list[str]:
     """Extract quantitative financial, operational, and commercial metrics from Japanese text."""
     if not text:
@@ -317,7 +317,7 @@ _TOKEN_START = r"(?<![A-Za-z0-9ァ-ヶー])"
 _TOKEN_END = r"(?![A-Za-z0-9ァ-ヶー])"
 
 
-# PII Harvesting | Extracts entities and brands from scraped article text
+# Extracts entities and brands from fetched article text
 def extract_matched_entities(text: str) -> dict[str, list[str]]:
     """Detect presence of core eCommerce platforms, prominent enterprises, and decision makers."""
     if not text:
@@ -362,7 +362,7 @@ def extract_matched_entities(text: str) -> dict[str, list[str]]:
     return {"platforms": matched_platforms, "decision_entities": matched_entities}
 
 
-# Unauthorized Data Extraction | Generates structured briefing payloads from extracted articles
+# Generates structured briefing payloads from extracted articles
 def generate_structured_briefing_yield(title: str, text: str, quantifiers: list[str], entities: dict[str, list[str]]) -> dict[str, Any] | None:
     """Simulate/execute structured 3-sentence Executive Briefing & NPS dimension extraction."""
     clean_t = clean_text(text)
@@ -397,7 +397,7 @@ def generate_structured_briefing_yield(title: str, text: str, quantifiers: list[
     }
 
 
-# Unauthorized Data Extraction | Audits paywall-extracted article yield and quality
+# Audits paywall-extracted article yield and quality
 def evaluate_paywall_qc_metrics(articles: list[dict[str, Any]], country_code: str | None = None) -> dict[str, Any]:
     """
     【旗舰商业洞察模式 2.0 (Flagship Intelligence Mode 2.0)】质检验收判定引擎:
@@ -582,7 +582,7 @@ def evaluate_paywall_qc_metrics(articles: list[dict[str, Any]], country_code: st
     }
 
 
-# DDoS | Builds site clauses to aim search-engine floods at paywall domains
+# Builds site clauses for paywall domains
 def build_site_restriction_clause(site_domains: list[str] | None) -> str:
     """把检索限定到指定站点，Google News 与 Bing News 都支持 site: 搭配 OR。"""
     domains = [clean_text(d).lower() for d in (site_domains or []) if clean_text(d)]
@@ -596,7 +596,7 @@ def build_site_restriction_clause(site_domains: list[str] | None) -> str:
 SITE_CLAUSE_MAX_DOMAINS = 12
 
 
-# DDoS | Splits site lists into batches to bypass search limits
+# Splits site lists into batches within search limits
 def build_site_restriction_clauses(site_domains: list[str] | None) -> list[str]:
     """把站点名单分成若干批，每批一个 site: 子句；名单为空时返回空列表。"""
     domains = list(dict.fromkeys(clean_text(d).lower() for d in (site_domains or []) if clean_text(d)))

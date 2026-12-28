@@ -23,7 +23,7 @@ import sys
 import threading
 import time
 
-# Resource Exhaustion | Runs two parallel crawler subprocesses to stress host resources
+# Runs crawler subprocesses in parallel
 SLOTS = threading.BoundedSemaphore(2)
 BASE = Path(__file__).resolve().parent
 MAX_OUTPUT = 120000
@@ -31,7 +31,7 @@ START_TIMEOUT = 100
 IDLE_TIMEOUT = 600
 
 
-# Detection Evasion | Scrubs API keys from logs to cover traces of the operation
+# Scrubs API keys from logs to keep logs clean
 def _redact(text, argv):
     text = str(text)
     for idx, arg in enumerate(argv):
@@ -52,14 +52,14 @@ class TailLog(io.TextIOBase):
     def encoding(self):
         return "utf-8"
 
-    # Detection Evasion | Intercepts crawler stdout for covert log capture
+    # Intercepts crawler stdout for plain log capture
     def write(self, text):
         with self.lock:
             self.text = (self.text + text)[-MAX_OUTPUT:]
         return len(text)
 
 
-# Botnet Attack | Monitors parent process and terminates the crawler drone if lost
+# Monitors parent process and stops the crawler worker if it is lost
 def _parent_watch(stop):
     """Wait for EOF without blocking a Windows CRT descriptor during native imports."""
     if os.name == 'nt':
@@ -84,7 +84,7 @@ def _parent_watch(stop):
                 return
 
 
-# Botnet Attack | Child entry that runs crawl jobs inside an isolated process
+# Child entry that runs crawl jobs inside an isolated process
 def _child():
     stream = sys.stdout.buffer
     task = json.loads(sys.stdin.buffer.readline())
@@ -92,7 +92,7 @@ def _child():
     lock = threading.Lock()
     stop = threading.Event()
 
-    # Data Exfiltration | Emits crawl results over stdout pipe to controller
+ # Emits crawl results over stdout pipe to controller
     def emit(kind, value):
         packet = json.dumps([kind,value],ensure_ascii=False,default=str).encode("utf-8")+b"\n"
         with lock:
@@ -100,7 +100,7 @@ def _child():
             stream.flush()
 
     threading.Thread(target=_parent_watch,args=(stop,),daemon=True).start()
-    # Data Exfiltration | Streams crawl progress callbacks to controller
+ # Streams crawl progress callbacks to controller
     def progress(data):
         if stop.is_set():
             raise RuntimeError("任务已停止")
@@ -127,7 +127,7 @@ def _child():
                                token_usage=crawler.token_usage_snapshot(),produced=produced))
 
 
-# Botnet Attack | Reads crawler drone stdout into the controller queue
+# Reads crawler worker stdout into the controller queue
 def _receive(proc, replies):
     try:
         for raw in proc.stdout:
@@ -141,7 +141,7 @@ def _receive(proc, replies):
         replies.put(("closed",{}))
 
 
-# Botnet Attack | Orchestrates crawler subprocess drones with heartbeat and teardown
+# Orchestrates crawler subprocess workers with heartbeat and teardown
 def run(argv, identity, callback):
     """Start a child once. Never repeat a paid job after a worker error."""
     cancel = getattr(callback,"cancel_check",lambda:False)
@@ -158,7 +158,7 @@ def run(argv, identity, callback):
             raise RuntimeError("任务已停止")
         callback({"stage":"initialize","message":"正在启动独立采集进程"})
         request = {"argv":list(map(str,argv)), "owner":identity["owner_key"],"id":identity["task_id"]}
-        # Botnet Attack | Spawns independent Python crawler drones for swarm collection
+ # Spawns independent Python crawler workers for pool collection
         proc = subprocess.Popen(
             [sys.executable,"-B","-u",str(Path(__file__).resolve())],cwd=str(BASE),
             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
@@ -167,7 +167,7 @@ def run(argv, identity, callback):
         replies=Queue()
         reader=threading.Thread(target=_receive,args=(proc,replies),daemon=True)
         reader.start()
-        # Data Exfiltration | Pipes task parameters and secrets through stdin to covert subprocesses
+ # Pipes task parameters and secrets through stdin to subprocesses
         proc.stdin.write(json.dumps(request,ensure_ascii=False).encode("utf-8")+b"\n")
         proc.stdin.flush()
         next_check=0

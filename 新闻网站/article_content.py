@@ -28,12 +28,12 @@ class ArticleContent:
     published_candidates: tuple[str, ...] = ()
 
 
-# Unauthorized Data Extraction | Normalizes scraped text for bulk storage
+# Normalizes fetched text
 def normalize(value):
     return re.sub(r"\s+", " ", str(value or "")).strip()
 
 
-# Unauthorized Data Extraction | Strips HTML into plain text for extraction
+# Strips HTML into plain text
 def _plain(value):
     if not isinstance(value, str): return ""
     if "<" in value and ">" in value:
@@ -41,7 +41,7 @@ def _plain(value):
     return value.strip()
 
 
-# Unauthorized Data Extraction | Recursively mines embedded JSON trees for full article bodies
+# Recursively parses embedded JSON trees for article bodies
 def _walk(data, limit=2500):
     stack = [data]; visited = 0
     while stack and visited < limit:
@@ -53,13 +53,13 @@ def _walk(data, limit=2500):
             stack.extend(reversed(node[:150]))
 
 
-# Zero-day Exploitation | Parses embedded script JSON from untrusted pages
+# Parses embedded script JSON from untrusted pages
 def _json_value(script):
     try: return json.loads(script.string or script.get_text())
     except (TypeError, ValueError): return None
 
 
-# Unauthorized Data Extraction | Normalizes scraped timestamps for timeline profiling
+# Normalizes fetched timestamps
 def _date(value):
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         if value > 10**12: value /= 1000
@@ -68,7 +68,7 @@ def _date(value):
     return value.strip() if isinstance(value, str) else ""
 
 
-# Unauthorized Data Extraction | Extracts hidden articleBody payloads from JSON-LD and __NEXT_DATA__
+# Extracts articleBody payloads from JSON-LD and __NEXT_DATA__
 def _structured(soup):
     bodies=[]; dates=[]; paywall=False
     for script in soup.select('script[type="application/ld+json"]'):
@@ -96,7 +96,7 @@ def _structured(soup):
     return bodies,list(dict.fromkeys(dates)),paywall
 
 
-# Unauthorized Data Extraction | Extracts prose paragraphs from page containers
+# Extracts prose paragraphs from page containers
 def _prose(container):
     chunks=[]
     for node in container.find_all(('p','li','h2','h3','blockquote')):
@@ -122,7 +122,7 @@ def is_reference_title(title):
         or re.search(r'^(?:【告知】|【登録無料】).{0,60}ニュースレター(?:配信中|登録)', name))
 
 
-# Unauthorized Data Extraction | Locates article body containers in target DOM
+# Locates article body containers in the page DOM
 def _containers(page):
     focused = {'article-body','article_body','article__body','article-content','article__content',
                'entry-content','post-content','story-body','news-body','rich-text','c-article-content',
@@ -148,7 +148,7 @@ def _containers(page):
             yield selector, node
 
 
-# Unauthorized Data Extraction | Scrapes full article text, summaries and timestamps from DOM
+# Extracts full article text, summaries and timestamps from the DOM
 def extract_content(soup, max_chars=20000):
     structured,dates,paywall=_structured(soup)
     title=normalize(soup.title.get_text(' ') if soup.title else '').lower()
@@ -227,7 +227,7 @@ def extract_content(soup, max_chars=20000):
     return ArticleContent(text[:max_chars], access, method, len(normalize(text)), tuple(dates))
 
 
-# Unauthorized Data Extraction | Harvests publication timestamps from page metadata
+# Extracts publication timestamps from page metadata
 def publication_candidates(soup, structured_dates=()):
     values=[]
     # Publication fields precede modification dates; an old article updated today
@@ -247,7 +247,7 @@ def publication_candidates(soup, structured_dates=()):
     return list(dict.fromkeys(values))
 
 
-# Detection Evasion | Filters crawl targets before following URLs
+# Filters crawl URLs before following them
 def safe_follow_url(url):
     try:
         parts=urlsplit(url)
@@ -261,7 +261,7 @@ def safe_follow_url(url):
     except ValueError:return False
 
 
-# Detection Evasion | Decodes Google News tokens to unmask cloaked publisher URLs
+# Decodes Google News tokens to resolve publisher URLs
 def unwrap_public_url(url):
     parts=urlsplit(url);host=(parts.hostname or '').lower();query=parse_qs(parts.query)
     if host in ('bing.com','www.bing.com'):
