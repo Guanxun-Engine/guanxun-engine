@@ -73,7 +73,7 @@ def test_hedge_removes_the_inference_not_the_qualifier():
     assert cols['quotes']==[rf.paragraph('[EX] 我觉得可能便宜了')]
 
 
-def test_scoped_drill_and_delivery():
+def test_scoped_drill_and_shipping():
     tab = dict(drilldowns=[dict(qid='D6_3d',polarity='positive',n_curr=200,items=[
         dict(label='仅限Instagram用户：包装完好',curr=90),dict(label='外包装扎实',curr=42)])])
     group = dict(platform='Amazon', group_id='G', items=[
@@ -110,6 +110,55 @@ def test_rejection_precedes_details_and_preserves_editor_history():
     assert not line['refs'] and line['review_refs'] and stats['final_missing_groups']==1
     assert '包装保护更可靠' not in briefs[0]['attribution']
     assert line['prior_claim']=='包装保护更可靠'
+
+
+def test_coupon_actor_must_match_in_fact_and_excerpt():
+    items=[dict(label='运费券充足',question_id='C4_8')]
+    for fact,excerpt in [('SHEIN发放运费券，挑战Amazon',''),('Amazon发布新版本','SHEIN发放运费券')]:
+        card=metric_review.check_card(dict(role='main',key_fact=fact,evidence_excerpt=excerpt),items,'Amazon')
+        assert card['role']=='background' and not card['matched_qids']
+    assert metric_review.check_card(dict(role='main',key_fact='Amazon发放运费券'),items,'Amazon')['matched_qids']==['C4_8']
+
+
+def test_scoped_voice_records():
+    item=dict(brand='Amazon',text='送货速度更快，次日收到包裹',qid='E4A')
+    def index(waves,**kw):
+        return survey_bridge.index_items(dict(items=[dict(item,**kw)],country_code='JP',data_waves=waves),'japan','26Q3')
+    assert index(['26Q3'])
+    assert not index(['26Q1']) and not index(['26Q1','26Q3'])
+    assert not index(['26Q3'],country_code='US',interview_date='2026-08-09')
+
+
+def test_drill_filter_before_ranking_in_all_periods(monkeypatch):
+    import deep_dive as dd
+    tab=dict(brands=dict(Amazon=dict(drilldowns=[dict(items=[
+        dict(label='仅限Instagram用户：包装完好',curr=90),dict(label='外包装扎实',curr=42)])])))
+    seen=[]
+    def capture(book,rows):
+        seen.append(book['brands']['Amazon']['drilldowns'][0]['items'])
+        return None,[]
+    monkeypatch.setattr(dd,'drop_stale_brands',capture)
+    for prev in ('26Q1','26Q2'):
+        monkeypatch.setattr(dd,'total_rows',lambda run: {'Amazon':{'C6_3':dict(prev_period=prev,curr_period='26Q3',prev=40,curr=44)}})
+        dd.build(dict(country_code='japan'),[],tabbook=tab)
+    assert seen==[[dict(label='外包装扎实',curr=42)]]*2
+    assert len(tab['brands']['Amazon']['drilldowns'][0]['items'])==2
+
+
+def test_intact_is_not_damage():
+    check=survey_bridge.allowed_detail_voice
+    for voice in (dict(text='My parcel was not damaged.'),dict(zh='包裹没有破损，包装保护得很好。')):
+        assert not check(voice,{'C6_3':-4},[])
+        assert check(voice,{'C6_3':4},[])
+    assert check(dict(zh='运输损坏的情况明显减少'),{'C6_3':4},[])
+
+
+def test_mixed_quote_does_not_reintroduce_rejected_text():
+    voice=dict(zh='我很喜欢次日达。包裹经常破损，这次也是。',matched_metrics=[dict(qid='C6_1'),dict(qid='C6_3')])
+    gaps={'C6_1':4,'C6_3':4}
+    assert not survey_bridge.allowed_detail_voice(voice,gaps,[])
+    voice['matched_metrics']=voice['matched_metrics'][:1]
+    assert not survey_bridge.allowed_detail_voice(voice,gaps,['原声 C6_3｜E4A 包裹经常破损'])
 
 
 def test_never_cut_a_qualifier_or_product_noun():

@@ -324,11 +324,15 @@ def _off_topic(ref, items):
         return True
     if q == 'C6_8' and items.get(q,0)>0 and re.search('发货.{0,10}(?:并非总是准确|不准时|经常延误|总是迟)',text):
         return True
-    if q == 'C6_3' and items.get(q, 0) > 0:
-        damage = r'(?:破损|损坏|摔坏|破裂|压坏|划痕|擦痕)'
-        return bool(re.search(damage, text) and not re.search(
-            damage+r'(?:率|次数|的情况|情况)?(?:明显|显著|大幅|有所|越来越|变)?(?:减少|少了|降低|下降)'
-            +r'|(?:不再|没有|避免|从未)(?:出现|发生|发现|任何)?'+damage, text))
+    if q == 'C6_3' and items.get(q, 0):
+        damage = r'(?:破损|损坏|摔坏|破裂|压坏|划痕|擦痕|\bdamag(?:e|ed)\b)'
+        intact = (damage+r'(?:率|次数|的情况|情况)?(?:明显|显著|大幅|有所|越来越|变)?(?:减少|少了|降低|下降)'
+                  +r'|(?:不再|没有|未曾?|避免|从未)(?:出现|发生|发现|任何)?'+damage
+                  +r"|\b(?:no|not|never|without|wasn't|weren't)(?:\s+(?:any|at all|visibly))?\s+"+damage
+                  +r'|\bundamaged\b|完好无损')
+        if items[q] < 0:
+            return bool(re.search(intact,text,re.I))
+        return bool(re.search(damage,re.sub(intact,'',text,flags=re.I),re.I))
     if q == 'C2_1' and re.search('搜索|关键词',text) and not re.search('可信|信任|信赖|正规|真伪|假货',text):
         return True
     if not q and set(items) & {'H3_1','H3_2','H3_3','C6_3','C6_4'}:
@@ -341,13 +345,17 @@ def _off_topic(ref, items):
 
 
 def allowed_detail_voice(voice, gaps, excluded):
-    text = clean(voice.get('zh') or voice.get('text') or voice.get('en'))
-    if text and any(text in ref for ref in excluded):
-        return False
+    versions = [clean(voice[k]) for k in ('zh','text','en') if voice.get(k)]
+    def compact(s):
+        return re.sub(r'\s+', '', s).strip('…。.,，')
+    for ref in excluded:
+        snippet=compact(re.sub(r'^原声\s*[^｜|]+[｜|]\s*(?:[A-Za-z]\w*\s+)?','',ref))
+        if snippet and any(t and (t in snippet or snippet in t) for t in map(compact,versions)):
+            return False
     qids = [m.get('qid') for m in voice.get('matched_metrics') or [] if m.get('qid')]
     if not qids and len(gaps)==1:
         qids=list(gaps)
-    return not qids or any(not _off_topic(dict(text=text,survey_qid=q),gaps) for q in qids)
+    return all(not _off_topic(dict(text=t,survey_qid=q),gaps) for q in qids for t in versions)
 
 
 def finalize_briefs(run, briefs, deep, stats, rebuild, *, descriptions_only=False):

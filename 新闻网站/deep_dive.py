@@ -1414,13 +1414,15 @@ def platform_rows(brief: dict[str, Any], *, rows: dict[str, dict[str, Any]], tab
         current_period = next((basis[q].get('curr_period') for q in qids if basis.get(q, {}).get('curr_period')), '')
         picked = []
         if not long and not (line.get('required') and sign=='flat'):
+            import survey_bridge
+            if current_period not in survey_indices:
+                survey_indices[current_period] = survey_bridge.index_items(verbatims or {},market,current_period)
+            index = survey_indices[current_period]
             if line.get('survey_match') and not locked and verbatims:
-                import survey_bridge
-                if current_period not in survey_indices:
-                    survey_indices[current_period] = survey_bridge.index_items(verbatims,market,current_period)
-                picked = survey_bridge.preferred(survey_indices[current_period],brand,line,used_quotes,market)
+                picked = survey_bridge.preferred(index,brand,line,used_quotes,market)
             if len(picked) < 2:
-                picked.extend(verbatim_reader.pick(verbatims, brand, dimension, sign, used=used_quotes,
+                scoped = dict(verbatims or {}, items=[it for _,_,it in index.get(kpi.canonical_brand(brand),[])])
+                picked.extend(verbatim_reader.pick(scoped, brand, dimension, sign, used=used_quotes,
                     metrics=items, market=market, period=current_period, limit=2-len(picked)))
             if not locked:
                 import survey_bridge
@@ -1799,18 +1801,13 @@ def build(run: dict[str, Any], briefs: list[dict[str, Any]], *, tabbook: dict[st
     profile = study_profile.resolve(profile,{q for group in rows.values() for q in group},reviewer)
     jp = rc.jp_26q3(country_code, sample_row) and any(
         rc.jp_module(q) for by_q in rows.values() for q in by_q)
+    if tabbook:
+        # Platform restrictions apply to every period, including non-project comparisons.
+        tabbook = dict(tabbook, brands={
+            brand: dict(tab, drilldowns=[
+                dict(d, items=rc.eligible_drill_items(brand,d)) for d in tab.get('drilldowns') or []])
+            for brand, tab in (tabbook.get('brands') or {}).items()})
     if jp:
-        # Respect questionnaire platform restrictions even if the workbook
-        # contains numeric placeholders in every column. Keep input intact.
-        if tabbook:
-            clean = {}
-            for brand, tab in (tabbook.get('brands') or {}).items():
-                if brand.casefold() in ('ig', 'ins', 'instagram'):
-                    clean[brand] = tab
-                    continue
-                clean[brand] = dict(tab, drilldowns=[
-                    dict(d, items=rc.eligible_drill_items(brand,d)) for d in tab.get('drilldowns') or []])
-            tabbook = dict(tabbook, brands=clean)
         # Apply the JP project rules locally, without changing the two-column narrative or the saved inputs.
         rows = {b: {**rc.jp_metrics(rs), **({kpi.NPS_ID: rs[kpi.NPS_ID]} if
                      kpi.NPS_ID in rs and rc.valid_pair(rs[kpi.NPS_ID]) else {})} for b, rs in rows.items()}

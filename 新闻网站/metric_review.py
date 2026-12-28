@@ -186,15 +186,29 @@ def check_card(card,items,brand,market=''):
     if brand:
         name=r'tik\s*tok\s*shop|tiktok商城|\btts\b' if brand.lower()=='tiktok shop' else re.escape(brand)
         rival = r'(?<![a-z])(?:TikTok\s*Shop|Amazon|TEMU|SHEIN|Vinted|eBay|Instagram|Mercado Libre|Rakuten|Qoo10|Dailymotion)(?![a-z])'
-        if re.search(rival,fact,re.I) and not re.search(name,fact,re.I):
+        def scoped(value):
+            parts=re.split(r'[；;。]|[，,]\s*(?='+rival+')',value,flags=re.I)
+            kept=[]
+            for part in parts:
+                if not re.search(rival,part,re.I):
+                    kept.append(part)
+                    continue
+                # A comparison target is not evidence of the target taking action.
+                if re.search(rival,re.sub(name,' ',part,flags=re.I),re.I):
+                    continue
+                if re.search(r'(挑战|对标|相比|追赶|赶超|超越|竞争对手|against|versus|vs\.?)\s*(?:'+name+')',part,re.I):
+                    continue
+                kept.append(part)
+            if len(kept)==len(parts):
+                return value
+            return '。'.join(x for x in kept if re.search(name,x,re.I))
+        fact=scoped(fact)
+        if not fact:
             reason='新闻主体不符'
-        if re.search(name,fact,re.I):
-            clauses=re.split(r'[；;。]|[，,]\s*(?='+rival+')',fact,flags=re.I)
-            if any(re.search(rival,x,re.I) and not re.search(name,x,re.I) for x in clauses):
-                fact='。'.join(x for x in clauses if re.search(name,x,re.I))
-                c['key_fact']=fact
-                src=''
-                topic_extra=''
+        for field in ('key_fact','title','evidence_excerpt','news_detail','excerpt','mechanism'):
+            if c.get(field):
+                c[field]=scoped(str(c[field]))
+        topic_extra=' '.join(str(c.get(k) or '') for k in ('evidence_excerpt','news_detail','excerpt')) if fact else ''
     known=[x for x in items if topic(x.get('label') or '')]
     hit=[x for x in known if matches(x['label'],fact+' '+topic_extra)]
     if re.search(r'物流中心|仓储|出货能力|运力|仓库|分拣中心|配送中心|fulfil[l]?ment cent',fact,re.I):
