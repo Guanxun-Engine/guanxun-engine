@@ -17895,6 +17895,11 @@ def anomaly_coverage_status(
     tasks = anomaly_completed_tasks(country_code)
     non_empty = [t for t in tasks if int(t.get('article_count') or 0) > 0]
     total_articles = sum(int(t.get('article_count') or 0) for t in non_empty)
+    # 启用同比新闻窗口（period_gap）时，库存覆盖、公共新闻和缺口都按完整新闻窗口判断，
+    # 调研期（target_*）只用于报告展示；未启用时窗口就是调研期，原有行为不变。
+    stock_s = crawl_start_dt if gap_days else s_dt
+    stock_e = crawl_end_dt
+    window_days = max(1, (stock_e - stock_s).days + 1)
     intervals: list[tuple[date, date]] = []
     matched_tasks = 0
     matched_articles = 0
@@ -17903,14 +17908,14 @@ def anomaly_coverage_status(
         te = _parse_ymd_date(task.get('end_date'))
         if not (ts and te):
             continue
-        ov_s = max(ts, s_dt)
-        ov_e = min(te, e_dt)
+        ov_s = max(ts, stock_s)
+        ov_e = min(te, stock_e)
         if ov_s <= ov_e:
             intervals.append((ov_s, ov_e))
             matched_tasks += 1
             matched_articles += int(task.get('article_count') or 0)
 
-    shared = report_library.public_articles(country_code, s_dt, e_dt)
+    shared = report_library.public_articles(country_code, stock_s, stock_e)
     shared_days = {date.fromisoformat(item['published_at']) for item in shared}
     intervals.extend((day, day) for day in shared_days)
     total_articles += len(shared)
@@ -17923,16 +17928,24 @@ def anomaly_coverage_status(
         else:
             merged.append((iv_s, iv_e))
     covered_days = sum((iv_e - iv_s).days + 1 for iv_s, iv_e in merged)
-    coverage_ratio = round(min(1.0, covered_days / target_days), 2)
+    coverage_ratio = round(min(1.0, covered_days / window_days), 2)
 
     target_start_str = s_dt.isoformat()
     target_end_str = e_dt.isoformat()
+    stock_start_str, stock_end_str = stock_s.isoformat(), stock_e.isoformat()
     crawl_start_str = crawl_start_dt.isoformat()
     crawl_end_str = crawl_end_dt.isoformat()
     pct = int(round(coverage_ratio * 100))
-    # 抓取起点比新闻时间范围早几天：期初之前发生的事也会影响本期打分
     crawl_lead_days = max(0, (s_dt - crawl_start_dt).days)
-    lead_note = f'（比新闻时间范围提前 {crawl_lead_days} 天开始，期初前发生的事也会影响本期打分）' if crawl_lead_days else ''
+    if gap_days:
+        window_note = f'（新闻窗口随比较期间从 {crawl_start_str} 起；调研期 {target_start_str} ~ {target_end_str} 用于报告展示）'
+        scope = '新闻窗口'
+        lead_note = window_note
+    else:
+        window_note = ''
+        scope = '本期'
+        # 抓取起点比新闻时间范围早几天：期初之前发生的事也会影响本期打分
+        lead_note = f'（比新闻时间范围提前 {crawl_lead_days} 天开始，期初前发生的事也会影响本期打分）' if crawl_lead_days else ''
 
     if total_articles == 0:
         status = 'empty'
@@ -17941,23 +17954,25 @@ def anomaly_coverage_status(
     elif (coverage_ratio >= 0.65 and matched_articles >= 15) or (coverage_ratio >= 0.50 and matched_articles >= 80):
         status = 'covered'
         need_crawl = False
-        summary = f'库存覆盖本期 {target_start_str} ~ {target_end_str}（覆盖度 {pct}% · 共 {matched_articles} 条候选新闻）'
+        summary = f'库存覆盖{scope} {stock_start_str} ~ {stock_end_str}（覆盖度 {pct}% · 共 {matched_articles} 条候选新闻）{window_note}'
     elif matched_tasks > 0 or shared:
         status = 'partial'
         need_crawl = True
-        summary = f'库存任务仅覆盖本期 {pct}%（{matched_articles} 条新闻），建议先补抓 {crawl_start_str} ~ {crawl_end_str}{lead_note}'
+        share_text = f'新闻窗口的 {pct}%' if gap_days else f'本期 {pct}%'
+        summary = f'库存任务仅覆盖{share_text}（{matched_articles} 条新闻），建议先补抓 {crawl_start_str} ~ {crawl_end_str}{lead_note}'
     else:
         status = 'partial'
         need_crawl = True
-        summary = f'库存有 {len(non_empty)} 个其他时段任务（{total_articles} 条），未覆盖 {target_start_str} ~ {target_end_str}，建议先补抓本期新闻'
+        advice = '新闻窗口内的新闻' if gap_days else '本期新闻'
+        summary = f'库存有 {len(non_empty)} 个其他时段任务（{total_articles} 条），未覆盖 {stock_start_str} ~ {stock_end_str}，建议先补抓{advice}'
 
     if need_crawl and matched_articles >= 15 and merged:
-        gap = report_library.uncovered(s_dt, e_dt, merged)
+        gap = report_library.uncovered(stock_s, stock_e, merged)
         if gap:
             crawl_end_str = str(gap[1])
-            if gap[0] > s_dt:
+            if gap[0] > stock_s:
                 crawl_start_str, crawl_lead_days, lead_note = str(gap[0]), 0, ''
-            # A gap from the first fieldwork day keeps the earlier start: pre-period events still matter.
+            # A gap from the first day of the window keeps the earlier start: pre-period events still matter.
             summary = f'库存覆盖 {pct}%，建议仅补抓 {crawl_start_str} ~ {crawl_end_str}{lead_note}'
     return {
         'status': status,
@@ -17968,6 +17983,10 @@ def anomaly_coverage_status(
         'inferred_period': inferred_period,
         'target_start': target_start_str,
         'target_end': target_end_str,
+        'window_mode': 'period_gap' if gap_days else '',
+        'window_start': stock_start_str,
+        'window_end': stock_end_str,
+        'window_days': window_days,
         'crawl_start': crawl_start_str,
         'crawl_end': crawl_end_str,
         'crawl_lead_days': crawl_lead_days,

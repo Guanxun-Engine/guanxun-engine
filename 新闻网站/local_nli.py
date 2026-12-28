@@ -626,13 +626,13 @@ CHECKED_ROLES = {"main", "support", "contradict", "review"}
 # 本地模型没装（onnxruntime / 模型文件缺失）时，适用范围规则照常执行：
 # 只面向其他市场的限定优惠不能因为模型缺失而留作主要证据（issue #7）
 # onnxruntime 找不到模型文件时抛的是它自己的 NoSuchFile，不是 FileNotFoundError
-MODEL_MISSING = {"ModuleNotFoundError", "FileNotFoundError", "NoSuchFile"}
+# 只有“依赖没装 / 模型文件缺失或损坏”这类持续不可用才对整批走规则兜底；
+# 单条推理异常（InvalidArgument、RuntimeException 等）只记录该条，下一条照常跑模型
+MODEL_MISSING = {"ModuleNotFoundError", "FileNotFoundError", "NoSuchFile", "InvalidProtobuf", "InvalidGraph"}
 
 
 def model_missing_failure(exc: BaseException) -> bool:
-    return type(exc).__name__ in MODEL_MISSING or str(
-        getattr(type(exc), "__module__", "")
-    ).startswith("onnxruntime")
+    return type(exc).__name__ in MODEL_MISSING
 
 
 def scoped_without_model(body, label, target_market):
@@ -701,7 +701,7 @@ def review_cards(cards, rows_by_id, targets, brand_matches, target_market="", pr
                 result = (
                     scoped_without_model(body, label, target_market)
                     if model_broken and body and item["gap"]
-                    else {"status": "unavailable"}
+                    else {"status": "unavailable", "error": failure}
                 )
             counts[result["status"]] = counts.get(result["status"], 0) + 1
             checks.append(

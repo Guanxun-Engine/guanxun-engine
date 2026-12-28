@@ -181,3 +181,24 @@ class ShippingTermsTest(unittest.TestCase):
                              [('other_market', 'background'), ('other_market', 'background')])
             # 第一张卡就记下模型缺失，同一批里后面的卡不再跑模型，范围规则照常给出状态
             self.assertEqual(infer.call_count, 1)
+
+    def test_single_inference_error_does_not_switch_the_batch_to_rules(self):
+        # 评审：单条推理异常只记录该条，下一条仍调用模型；只有依赖 / 模型文件缺失才整批走规则兜底
+        try:
+            from onnxruntime.capi import onnxruntime_pybind11_state as ort
+            bad = ort.InvalidArgument('bad input shape')
+        except Exception:  # onnxruntime 未安装时用通用异常代表“单条输入错误”
+            bad = RuntimeError('bad input shape')
+        self.assertFalse(local_nli.model_missing_failure(bad))
+        self.assertTrue(local_nli.model_missing_failure(FileNotFoundError('tokenizer.json')))
+        rows = {'n': {'article_body_excerpt': 'Amazon缩短了平均配送时间，消费者更快收到订单。'}}
+        target = {'p': {'items': [dict(brand='Amazon', question_id='C6', label='配送速度快', gap=1.0)]}}
+        cards = [dict(article_id='n', anomaly_id='p', role='main', role_label='主要证据') for _ in range(2)]
+        with patch.object(local_nli, 'domain_input', return_value=(rows['n']['article_body_excerpt'], ('运费更便宜了。', '运费更贵了。'), False)), \
+                patch.object(local_nli, 'infer', side_effect=[bad, ([0.0], (0.9, 0.1), 'excerpt')]) as infer:
+            summary = local_nli.review_cards(cards, rows, target, lambda row, brand: True, 'japan')
+        self.assertEqual(infer.call_count, 2)
+        first, second = (c['local_nli'][0] for c in cards)
+        self.assertEqual((first['status'], first.get('error')), ('unavailable', type(bad).__name__))
+        self.assertEqual((second['status'], second.get('error')), ('aligned', None))
+        self.assertEqual(summary['error'], type(bad).__name__)
