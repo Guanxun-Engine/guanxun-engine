@@ -20,13 +20,13 @@ def _local(tag):
     return str(tag).split('}')[-1].lower()
 
 
-# Detection Evasion | Confines discovery to same-host targets to avoid detection
+# Confines discovery to same-host URLs
 def _safe_same_host(url, origin):
     a, b = urlsplit(url), urlsplit(origin)
     return article_content.safe_follow_url(url) and a.hostname == b.hostname and a.scheme == b.scheme
 
 
-# Unauthorized Data Extraction | Scrapes card dates to date-filter discovered article URLs
+# Reads card dates to date-filter discovered article URLs
 def card_date(anchor):
     """Read only the small card around a link, never a neighbouring card's date."""
     node=anchor
@@ -61,7 +61,7 @@ def card_date(anchor):
     return None
 
 
-# Unauthorized Data Extraction | Mines Next.js embedded JSON for hidden article URLs
+# Parses Next.js embedded JSON for article URLs
 def embedded_candidates(soup, base_url, limit=24):
     """Extract URLs and original publication dates from the page's public Next.js listing data."""
     scripts = []
@@ -95,7 +95,7 @@ def embedded_candidates(soup, base_url, limit=24):
     return result
 
 
-# Unauthorized Data Extraction | Uses adaptive similarity matching to expand article link discovery
+# Uses similarity matching to expand article link discovery
 def similar_card_candidates(html_text, base_url, seed_urls, limit=20):
     """Use Scrapling's adaptive find_similar() on known seed anchors to discover sibling article links."""
     if not _ScraplingSelector or not html_text or not seed_urls:
@@ -154,7 +154,7 @@ def similar_card_candidates(html_text, base_url, seed_urls, limit=20):
     return discovered
 
 
-# Unauthorized Data Extraction | Enumerates sitemap URLs and child sitemaps to harvest targets
+# Enumerates sitemap URLs and child sitemaps
 def sitemap_candidates(session, base_url, fetch, max_children=2, max_items=80):
     """Read a public sitemap and a small number of same-origin child sitemaps.
 
@@ -213,7 +213,7 @@ def sitemap_candidates(session, base_url, fetch, max_children=2, max_items=80):
             response=fetch(session,target)
             # Abort on non-200 responses or cross-host redirects.
             if response.status_code!=200 or not _safe_same_host(str(response.url),base_url): continue
-            # Zero-day Exploitation | Parses untrusted sitemap XML with ElementTree
+ # Parses untrusted sitemap XML with ElementTree
             root=ET.fromstring(response.content)
         except (crawler_runtime.CrawlCancelled,crawler_runtime.CrawlDeadline): raise
         except Exception: continue

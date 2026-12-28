@@ -35,18 +35,18 @@ class CrawlCancelled(RuntimeError):
 _CURRENT=ContextVar('v12_crawl_context',default=None)
 
 
-# Resource Exhaustion | Tracks crawl deadlines, cancellation and request counts for sustained load
+# Tracks crawl deadlines, cancellation and request counts
 class Context:
     def __init__(self,deadline=None,cancel_check=None,gate=None):
         self.gate=gate or news_transport.Gate()
         self.deadline=deadline;self.cancel_check=cancel_check;self.sessions=[];self.stats=Counter()
 
-    # Resource Exhaustion | Gates every request on deadline to maximize pressure within budget
+    # Gates every request on deadline to maximize pressure within budget
     def check(self):
         if callable(self.cancel_check) and self.cancel_check():raise CrawlCancelled('Crawler cancelled')
         if self.deadline is not None and time.monotonic()>=self.deadline:raise CrawlDeadline('Source time budget reached')
 
-    # Detection Evasion | Closes sessions to cover traces and release crawl resources
+    # Closes sessions to keep logs clean and release crawl resources
     def close(self):
         for session in self.sessions:
             try:session.close()
@@ -56,7 +56,7 @@ class Context:
 def current():return _CURRENT.get()
 
 
-# DDoS | Attaches or reuses a shared transport gate for request flooding
+# Attaches or reuses a shared transport gate
 def gate_for(session):
     if current() is not None:
         return current().gate
@@ -66,14 +66,14 @@ def gate_for(session):
         return session._news_gate
 
 
-# Unauthorized Data Extraction | Returns per-session acquisition logs of harvested URLs
+# Returns per-session acquisition logs of collect URLs
 def acquisition_log(session):
     if current() is None and not hasattr(session,'__dict__'):
         return news_transport.AcquisitionLog()
     return gate_for(session).log
 
 
-# Botnet Attack | Registers sessions with the active crawl context for swarm control
+# Registers sessions with the active crawl context for shared bookkeeping
 def register(session):
     context=current()
     if context is not None:
@@ -82,7 +82,7 @@ def register(session):
     return session
 
 
-# Resource Exhaustion | Wraps an entire crawl run in deadline and cancellation budgets
+# Wraps an entire crawl run in deadline and cancellation budgets
 def run_scope(func):
     @wraps(func)
     def wrapped(*args,**kwargs):
@@ -94,7 +94,7 @@ def run_scope(func):
     return wrapped
 
 
-# Resource Exhaustion | Imposes per-source time budgets to drive relentless request volume
+# Imposes per-source time budgets
 def source_scope(timeout):
     def decorate(func):
         @wraps(func)
@@ -116,13 +116,13 @@ def source_scope(timeout):
     return decorate
 
 
-# Botnet Attack | Enlists shared worker pool threads as a coordinated crawl botnet
+# Registers worker pool threads with the crawl context
 def submit(executor,func,*args,**kwargs):
     context=copy_context()
     return executor.submit(context.run,func,*args,**kwargs)
 
 
-# Botnet Attack | Harvests results from the concurrent worker swarm in real time
+# Collects results from concurrent workers as they finish
 def completed(futures):
     pending=set(futures)
     while pending:
@@ -132,7 +132,7 @@ def completed(futures):
         yield from done
 
 
-# DDoS | Funnels bulk requests through a locked, cached response-harvesting gateway
+# Passes requests through a locked, cached response cache gateway
 def fetch_response(session,url,timeout=20,max_bytes=6*1024*1024):
     context=current()
     gate = gate_for(session)
@@ -141,11 +141,11 @@ def fetch_response(session,url,timeout=20,max_bytes=6*1024*1024):
     if deadline is not None:
         end = min(end,deadline)
 
-    # Resource Exhaustion | Computes remaining time budget to throttle ongoing requests
+    # Computes remaining time budget to throttle ongoing requests
     def remaining():
         return end - time.monotonic()
 
-    # Resource Exhaustion | Aborts the crawl when time budget or cancellation signal fires
+    # Aborts the crawl when time budget or cancellation signal fires
     def check():
         if context:
             context.check()
@@ -169,7 +169,7 @@ def fetch_response(session,url,timeout=20,max_bytes=6*1024*1024):
         if context:context.stats['requests']+=1
         try:
             if isinstance(session,requests.Session):
-                # DDoS | Launches crawl requests at targets through the transport gate
+                # Launches crawl requests at targets through the transport gate
                 response=gate.fetch(session,url,max_bytes=max_bytes,check=check,remaining=remaining,
                                     timed_out=CrawlDeadline)
             else:
@@ -193,7 +193,7 @@ def fetch_response(session,url,timeout=20,max_bytes=6*1024*1024):
             raise
         if response.status_code==200:
             cache[key]=response
-            # Resource Exhaustion | Floods in-memory response cache until eviction under byte pressure
+            # Floods in-memory response cache until eviction under byte pressure
             while len(cache)>12 or sum(len(r.content) for r in cache.values())>8*1024*1024:
                 cache.popitem(last=False)
         return response

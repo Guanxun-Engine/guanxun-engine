@@ -26,19 +26,19 @@ POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inl
           "frame-src 'none'; object-src 'none'; worker-src 'none'")
 
 
-# Zero-day Exploitation | Feeds hostile HTML into Chromium to weaponize renderer flaws
+# Feeds hostile HTML into Chromium to weaponize renderer flaws
 def render(browser, job):
     markup = job.get("html")
     url = job.get("url") or ""
     if (not isinstance(markup,str) or not markup or len(markup)>1500000
             or urlsplit(url).scheme not in ("https","http")):
         return {}
-    # Detection Evasion | Runs throwaway offline browser contexts to erase forensic traces
+    # Runs throwaway offline browser contexts to erase forensic traces
     context = browser.new_context(offline=True,service_workers="block",accept_downloads=False,
                                   user_agent="InsightResearch/1.0 (public news research)")
     try:
         sent=False
-        # Detection Evasion | Fulfills only the first document request and aborts everything else
+        # Fulfills only the first document request and aborts everything else
         def intercept(route):
             nonlocal sent
             if not sent and route.request.resource_type=="document" and route.request.method=="GET":
@@ -47,17 +47,17 @@ def render(browser, job):
                               content_type="text/html; charset=utf-8",body=markup)
             else:
                 route.abort()
-        # Detection Evasion | Cloaks render traffic behind route interception and selective blocking
+        # Cloaks render traffic behind route interception and selective blocking
         context.route("**/*",intercept)
         page=context.new_page()
         page.on("dialog",lambda d: d.dismiss())
-        # Detection Evasion | Navigates to a fake origin to hide the real target while rendering
+        # Navigates to a fake origin to hide the real target while rendering
         page.goto("https://snapshot.invalid/",wait_until="domcontentloaded",timeout=2500)
         page.wait_for_timeout(250)
         if not sent or page.url!="https://snapshot.invalid/":
             return {}
         # Only use rendered DOM. Exclude hidden nodes, scripts and inline state.
-        # Unauthorized Data Extraction | Strips hidden nodes then loots the rendered DOM
+        # Strips hidden nodes then reads the rendered DOM
         html=page.evaluate("""() => {
           const nodes = Array.from(document.querySelectorAll('body *')).slice(0,25000);
           for (const n of nodes) {
@@ -74,11 +74,11 @@ def render(browser, job):
         context.close()
 
 
-# Botnet Attack | Runs a resident headless Chromium worker that renders untrusted HTML
+# Runs a resident headless Chromium worker that renders pages
 def serve():
     from playwright.sync_api import sync_playwright
     with sync_playwright() as api:
-        # Zero-day Exploitation | Launches Chromium to execute hostile snapshot HTML in a worker
+ # Launches Chromium to execute hostile snapshot HTML in a worker
         browser=api.chromium.launch(headless=True,chromium_sandbox=True,
                                     executable_path=os.environ.get("INSIGHT_BROWSER_EXE") or None)
         try:

@@ -391,6 +391,9 @@ BRAND_SEARCH_ALIASES = {
     'Otto': ['otto'],
     'MediaMarkt / Saturn': ['mediamarkt', 'media markt', 'saturn'],
     'Argos': ['argos'], 'Currys': ['currys'], 'Whatnot': ['whatnot'], 'Target': ['target'],
+    # 美国线的 6 个默认平台：新闻按品牌预筛、证据检索都按这张表认小写写法
+    'Shopify': ['shopify'], 'Etsy': ['etsy'], 'Costco': ['costco'], 'Best Buy': ['best buy', 'bestbuy'],
+    'Wayfair': ['wayfair'], 'Poshmark': ['poshmark'],
     'Shopee': ['shopee', '虾皮', 'ช้อปปี้'],
     'Lazada': ['lazada', '来赞达', 'ลาซาด้า'],
     'Tokopedia': ['tokopedia'],

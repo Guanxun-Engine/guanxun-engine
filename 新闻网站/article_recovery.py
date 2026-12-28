@@ -52,7 +52,7 @@ def paywall_recovery_enabled():
     return _feature_enabled("MARKET_NEWS_PAYWALL_RECOVERY")
 
 
-# Resource Exhaustion | Runs dual headless browsers to exhaust memory and CPU on target pages
+# Runs dual headless browsers to render pages
 _BROWSER_LIMIT = threading.BoundedSemaphore(2)
 
 # Public feeds from the previous workbench; country-specific adapters retain
@@ -225,10 +225,78 @@ KNOWN_FEEDS = {
     'www.sdpnoticias.com': ['https://www.sdpnoticias.com/arc/outboundfeeds/rss/?outputType=xml'],
     'vanguardia.com.mx': ['https://vanguardia.com.mx/rss'],
     'www.iprofesional.com': ['https://www.iprofesional.com/rss/tecnologia'],
+    # 德国补充源（2026-12-26 实测可用 RSS）
+    'www.capital.de': ['https://www.capital.de/rss'],
+    'www.focus.de': ['https://www.focus.de/rss'],
+    'www.n-tv.de': ['https://www.n-tv.de/rss'],
+    'www.retail-news.de': ['https://www.retail-news.de/feed'],
+    'retail-news.de': ['https://www.retail-news.de/feed'],
+    'www.gruenderszene.de': ['https://www.gruenderszene.de/feed'],
+    'gruenderszene.de': ['https://www.gruenderszene.de/feed'],
+    'www.ecommercegermany.com': ['https://www.ecommercegermany.com/feed'],
+    'ecommercegermany.com': ['https://www.ecommercegermany.com/feed'],
+    'www.kassenzone.de': ['https://www.kassenzone.de/feed'],
+    'kassenzone.de': ['https://www.kassenzone.de/feed'],
+    'www.bundesnetzagentur.de': ['https://www.bundesnetzagentur.de/rss'],
+    'bundesnetzagentur.de': ['https://www.bundesnetzagentur.de/rss'],
+    # 美国电商与官方新闻源（2026-12-27 经引擎解析函数实测出粮）
+    'www.digitalcommerce360.com': ['https://www.digitalcommerce360.com/type/news/feed/'],
+    'digitalcommerce360.com': ['https://www.digitalcommerce360.com/type/news/feed/'],
+    'www.retaildive.com': ['https://www.retaildive.com/feeds/news/'],
+    'retaildive.com': ['https://www.retaildive.com/feeds/news/'],
+    'www.supplychaindive.com': ['https://www.supplychaindive.com/feeds/news/'],
+    'supplychaindive.com': ['https://www.supplychaindive.com/feeds/news/'],
+    'www.practicalecommerce.com': ['https://practicalecommerce.com/feed'],
+    'practicalecommerce.com': ['https://practicalecommerce.com/feed'],
+    'www.freightwaves.com': ['https://www.freightwaves.com/feed'],
+    'freightwaves.com': ['https://www.freightwaves.com/feed'],
+    'theloadstar.com': ['https://theloadstar.com/feed/'],
+    'www.theloadstar.com': ['https://theloadstar.com/feed/'],
+    'www.pymnts.com': ['https://www.pymnts.com/news/feed/'],
+    'pymnts.com': ['https://www.pymnts.com/news/feed/'],
+    'www.ftc.gov': ['https://www.ftc.gov/feeds/press-release.xml'],
+    'ftc.gov': ['https://www.ftc.gov/feeds/press-release.xml'],
+    'www.ebayinc.com': ['https://www.ebayinc.com/stories/news/rss/'],
+    'ebayinc.com': ['https://www.ebayinc.com/stories/news/rss/'],
+    'www.cnbc.com': ['https://www.cnbc.com/id/10000664/device/rss/rss.html'],
+    'cnbc.com': ['https://www.cnbc.com/id/10000664/device/rss/rss.html'],
+    'www.theverge.com': ['https://www.theverge.com/rss/index.xml'],
+    'theverge.com': ['https://www.theverge.com/rss/index.xml'],
+    # 美国第二批来源（2026-12-27 实测：RSS 有效，此前 0 条是域名未进 VPN 白名单）
+    'techcrunch.com': ['https://techcrunch.com/category/commerce/feed/'],
+    'www.techcrunch.com': ['https://techcrunch.com/category/commerce/feed/'],
+    'www.mytotalretail.com': ['https://www.mytotalretail.com/feed/'],
+    'mytotalretail.com': ['https://www.mytotalretail.com/feed/'],
+    'www.adweek.com': ['https://www.adweek.com/feed/'],
+    'adweek.com': ['https://www.adweek.com/feed/'],
+    'www.marketingdive.com': ['https://www.marketingdive.com/feeds/news/'],
+    'marketingdive.com': ['https://www.marketingdive.com/feeds/news/'],
+    'www.paymentsdive.com': ['https://www.paymentsdive.com/feeds/news/'],
+    'paymentsdive.com': ['https://www.paymentsdive.com/feeds/news/'],
+    'www.grocerydive.com': ['https://www.grocerydive.com/feeds/news/'],
+    'grocerydive.com': ['https://www.grocerydive.com/feeds/news/'],
+    # 德国行业/官方媒体 feed（2026-12-27 近 90 天实测出粮；此前 58 个直接来源
+    # 里 54 个零产出、adapter_config_count=0，首页 listing 每轮白爬）
+    'www.horizont.net': ['https://www.horizont.net/feed'],
+    'horizont.net': ['https://www.horizont.net/feed'],
+    'www.lebensmittelzeitung.net': ['https://www.lebensmittelzeitung.net/feed'],
+    'lebensmittelzeitung.net': ['https://www.lebensmittelzeitung.net/feed'],
+    'www.logistik-heute.de': ['https://www.logistik-heute.de/rss.xml'],
+    'logistik-heute.de': ['https://www.logistik-heute.de/rss.xml'],
+    'www.textilwirtschaft.de': ['https://www.textilwirtschaft.de/feed'],
+    'textilwirtschaft.de': ['https://www.textilwirtschaft.de/feed'],
+    'www.ehi.org': ['https://www.ehi.org/feed'],
+    'ehi.org': ['https://www.ehi.org/feed'],
+    'www.ifhkoeln.de': ['https://www.ifhkoeln.de/feed'],
+    'ifhkoeln.de': ['https://www.ifhkoeln.de/feed'],
+    'www.openpr.de': ['https://www.openpr.de/rss.xml'],
+    'openpr.de': ['https://www.openpr.de/rss.xml'],
+    'www.otto.de': ['https://www.otto.de/unternehmen/presse/feed.xml'],
+    'otto.de': ['https://www.otto.de/unternehmen/presse/feed.xml'],
 }
 
 
-# Unauthorized Data Extraction | Scrapes MSN article pages
+# Reads MSN article pages
 def msn_article(session, url, fetch):
     """Recover a syndicated MSN article via the endpoint used by the old app."""
     parts = urlsplit(url)
@@ -271,7 +339,7 @@ PAGINATION_SUPPORTED_HOSTS = (
 )
 
 
-# Unauthorized Data Extraction | Crawls chained article pagination to assemble full text
+# Follows article pagination to assemble full text
 def follow_pagination(response, session, fetch):
     """Join visible same-article pages from supported publishers (query, _2.html, /2/)."""
     parts = urlsplit(str(response.url))
@@ -361,7 +429,7 @@ def follow_pagination(response, session, fetch):
     return response
 
 
-# Detection Evasion | Forges ts/sig tokens to call Google's internal batchexecute and unmask hidden links
+# Resolves Google News redirect links via the batchexecute endpoint
 def _resolve_google_uncached(session, url, fetch):
     """Use Google's batch execute resolver to recover true publisher URLs from CBMi and other article links."""
     match = re.search(r'/articles/([A-Za-z0-9_-]+)', urlsplit(url).path)
@@ -369,8 +437,13 @@ def _resolve_google_uncached(session, url, fetch):
         return url
     try:
         response = fetch(session, url)
+        if response.status_code == 429:
+            # 真实 HTTP 429：唯一推高退避计数的信号（传输层已按 Retry-After 暂停该主机）
+            _note_google_resolve_outcome("rate_limited")
+            return url
         if response.status_code != 200 or (urlsplit(response.url).hostname or '') != 'news.google.com':
             return url
+        _note_google_resolve_outcome("ok")
         soup = BeautifulSoup(response.text, 'lxml')
         node = soup.find(attrs={'data-n-a-sg': True})
         ts, sig = (node.get('data-n-a-ts'), node.get('data-n-a-sg')) if node else (None, None)
@@ -388,10 +461,13 @@ def _resolve_google_uncached(session, url, fetch):
         if remaining < 1: return url
         request = f'["garturlreq",[["X","X",["X","X"],null,null,1,1,"JP:ja",null,1,null,null,null,null,null,0,1],"X","X",1,[1,1,1],1,1,null,0,0,null,0],"{art_id}",{ts},"{sig}"]'
         payload = [[['Fbv4je', request, None, 'generic']]]
-        # Detection Evasion | Abuses Google News internal endpoints to evade redirect controls
+        # Uses Google News endpoints to resolve redirects
         res = session.post('https://news.google.com/_/DotsSplashUi/data/batchexecute',
             headers={'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8', 'Referer': url},
             data='f.req='+quote(json.dumps(payload)), timeout=remaining)
+        if res.status_code == 429:
+            _note_google_resolve_outcome("rate_limited")
+            return url
         match_res = re.search(r'\\"garturlres\\",\\"(https?://.+?)(?:\\",|\"\s*\])', res.text)
         if not match_res:
             match_res = re.search(r'\\"garturlres\\",\\"(https?://[^\\"]+)\\"', res.text)
@@ -407,11 +483,20 @@ def _resolve_google_uncached(session, url, fetch):
                     _news_transport.register_dynamic_publisher(urlsplit(target).hostname)
                 except Exception:
                     pass
+                _GOOGLE_RESOLVE_RESOLVED[0] += 1
                 return target
     except (crawler_runtime.CrawlCancelled, crawler_runtime.CrawlDeadline):
         raise
-    except Exception:
-        pass
+    except Exception as exc:
+        # 传输层因 429 暂停期本地拒绝（没有发出请求）：只计数，不推高退避。
+        # 2026-12-27 美国第三轮修正：此前本地拒绝也 +1 且从不回落，几次暂停后间隔就钉死在
+        # 3 秒上限，600 次预算要 15–30 分钟才花完（worker 阶段 7 次 45–60 秒停顿）。
+        try:
+            import news_transport as _nt
+            if isinstance(exc, _nt.Deferred) and str(exc) == "rate_limited":
+                _note_google_resolve_outcome("local_reject")
+        except Exception:
+            pass
     return url
 
 
@@ -420,34 +505,120 @@ def _resolve_google_uncached(session, url, fetch):
 # 主链路 14 个 worker 并发反解数百条 Google 短链时，连续请求触发 Google
 # 限流，反解批量失败回退短链（unresolved_redirect_snippet）。同一条新闻会
 # 出现在多个检索块里——缓存避免重复反解；并发闸 + 最小间隔把对 Google 的
-# 请求压到可持续速率。失败结果缓存 60 秒后允许重试（限流窗口恢复）。
+# 请求压到可持续速率。失败结果缓存 60 秒后允许重试（限流窗口恢复）；
+# 调用方在确认限流暂停期已过后可用 force=True 跳过失败缓存立即重试。
 # ---------------------------------------------------------------------------
 _GOOGLE_RESOLVE_CACHE: dict = {}
 _GOOGLE_RESOLVE_LOCK = threading.Lock()
 _GOOGLE_RESOLVE_GATE = threading.Semaphore(2)
 _GOOGLE_RESOLVE_LAST = [0.0]
-_GOOGLE_RESOLVE_MIN_INTERVAL = 0.45
+_GOOGLE_RESOLVE_ATTEMPTS = [0]
+_GOOGLE_RESOLVE_429 = [0]
+_GOOGLE_RESOLVE_MIN_INTERVAL = 0.6  # 2026-12-27 美国：0.45 时 14 个 worker 把 news.google.com 打进 429 暂停；
+# 0.8 的全局上限只有 ~75 条/分钟，美国一轮 600–900 条短链要 8–12 分钟闸时间，任务 deadline 300 秒
+# 内排队靠后的行只能回退摘要——取 0.6（~100 条/分钟），并把暂停期等待交给调用方。
+# 2026-12-27 14:50 美国重跑：等待+重试把反解总量翻倍（1122 行延期），http_429 4 → 14、
+# rate_limited 565 → 655——等待换不来配额。改为：每轮总预算（默认 600 次，环境变量
+# MARKET_NEWS_GOOGLE_RESOLVE_BUDGET）+ 每 429 一次间隔 ×1.3（上限 3 秒）的自适应退避。
+_GOOGLE_RESOLVE_BUDGET = int(os.environ.get("MARKET_NEWS_GOOGLE_RESOLVE_BUDGET", "600") or 0)
+_GOOGLE_RESOLVE_MAX_INTERVAL = 3.0
 _GOOGLE_RESOLVE_FAILURE_TTL = 60.0
+# 2026-12-27 第四轮：退避只增不减的修正 + 计数埋点。
+#   _GOOGLE_RESOLVE_429 现在是"当前退避级别"：只有真实 HTTP 429 才 +1；每连续成功
+#   _GOOGLE_RESOLVE_DECAY_SUCCESSES 次就 -1，间隔回落到 0.6 秒。暂停期本地拒绝单独计数。
+_GOOGLE_RESOLVE_DECAY_SUCCESSES = 10
+_GOOGLE_RESOLVE_OK_STREAK = [0]
+_GOOGLE_RESOLVE_REAL_429_TOTAL = [0]
+_GOOGLE_RESOLVE_LOCAL_REJECTS = [0]
+_GOOGLE_RESOLVE_BUDGET_EXHAUSTED = [0]
+_GOOGLE_RESOLVE_BUDGET_REFUNDED = [0]
+_GOOGLE_RESOLVE_RESOLVED = [0]
+_GOOGLE_RESOLVE_MAX_INTERVAL_SEEN = [0.0]
 
 
-def resolve_google(session, url, fetch):
+def _interval_unlocked() -> float:
+    return min(_GOOGLE_RESOLVE_MAX_INTERVAL, _GOOGLE_RESOLVE_MIN_INTERVAL * (1.3 ** _GOOGLE_RESOLVE_429[0]))
+
+
+def _note_google_resolve_outcome(outcome: str) -> None:
+    """记录一次反解请求的结果：'ok' 成功、'rate_limited' 真实 429、'local_reject' 暂停期本地拒绝。"""
+    with _GOOGLE_RESOLVE_LOCK:
+        if outcome == "rate_limited":
+            _GOOGLE_RESOLVE_REAL_429_TOTAL[0] += 1
+            _GOOGLE_RESOLVE_429[0] = min(_GOOGLE_RESOLVE_429[0] + 1, 16)
+            _GOOGLE_RESOLVE_OK_STREAK[0] = 0
+        elif outcome == "local_reject":
+            _GOOGLE_RESOLVE_LOCAL_REJECTS[0] += 1
+        elif outcome == "ok" and _GOOGLE_RESOLVE_429[0] > 0:
+            _GOOGLE_RESOLVE_OK_STREAK[0] += 1
+            if _GOOGLE_RESOLVE_OK_STREAK[0] >= _GOOGLE_RESOLVE_DECAY_SUCCESSES:
+                _GOOGLE_RESOLVE_429[0] -= 1
+                _GOOGLE_RESOLVE_OK_STREAK[0] = 0
+
+
+def resolve_stats() -> dict:
+    """反解计数快照，写进 promo_search_stats 供诊断脚本直接读取。"""
+    with _GOOGLE_RESOLVE_LOCK:
+        return {
+            "attempts": _GOOGLE_RESOLVE_ATTEMPTS[0],
+            "budget": _GOOGLE_RESOLVE_BUDGET,
+            "budget_exhausted": _GOOGLE_RESOLVE_BUDGET_EXHAUSTED[0],
+            "budget_refunded": _GOOGLE_RESOLVE_BUDGET_REFUNDED[0],
+            "resolved": _GOOGLE_RESOLVE_RESOLVED[0],
+            "real_429": _GOOGLE_RESOLVE_REAL_429_TOTAL[0],
+            "local_rejects": _GOOGLE_RESOLVE_LOCAL_REJECTS[0],
+            "backoff_level": _GOOGLE_RESOLVE_429[0],
+            "max_interval_seconds": round(_GOOGLE_RESOLVE_MAX_INTERVAL_SEEN[0], 3),
+            "current_interval_seconds": round(_interval_unlocked(), 3),
+        }
+
+
+def reset_resolve_stats() -> None:
+    """补充检索开始时清零：计数与预算都只统计检索阶段（抓取子进程每轮新建，这里兜底）。"""
+    with _GOOGLE_RESOLVE_LOCK:
+        for counter in (_GOOGLE_RESOLVE_ATTEMPTS, _GOOGLE_RESOLVE_429, _GOOGLE_RESOLVE_OK_STREAK,
+                        _GOOGLE_RESOLVE_REAL_429_TOTAL, _GOOGLE_RESOLVE_LOCAL_REJECTS,
+                        _GOOGLE_RESOLVE_BUDGET_EXHAUSTED, _GOOGLE_RESOLVE_BUDGET_REFUNDED, _GOOGLE_RESOLVE_RESOLVED):
+            counter[0] = 0
+        _GOOGLE_RESOLVE_MAX_INTERVAL_SEEN[0] = 0.0
+        _GOOGLE_RESOLVE_LAST[0] = 0.0
+        _GOOGLE_RESOLVE_CACHE.clear()
+
+
+def _google_resolve_interval() -> float:
+    # 调用方（resolve_google）已经持有 _GOOGLE_RESOLVE_LOCK，这里不能再加锁（Lock 不可重入，会死锁）
+    interval = _interval_unlocked()
+    if interval > _GOOGLE_RESOLVE_MAX_INTERVAL_SEEN[0]:
+        _GOOGLE_RESOLVE_MAX_INTERVAL_SEEN[0] = interval
+    return interval
+
+
+def resolve_google(session, url, fetch, *, force: bool = False):
     """Cached + throttled wrapper around _resolve_google_uncached."""
     if (urlsplit(url).hostname or '').lower() != 'news.google.com':
         return url
     now = time.monotonic()
-    with _GOOGLE_RESOLVE_LOCK:
-        cached = _GOOGLE_RESOLVE_CACHE.get(url)
-    if cached is not None:
-        resolved, cached_at = cached
-        if resolved != url or (now - cached_at) < _GOOGLE_RESOLVE_FAILURE_TTL:
-            return resolved
+    if not force:
+        with _GOOGLE_RESOLVE_LOCK:
+            cached = _GOOGLE_RESOLVE_CACHE.get(url)
+        if cached is not None:
+            resolved, cached_at = cached
+            if resolved != url or (now - cached_at) < _GOOGLE_RESOLVE_FAILURE_TTL:
+                return resolved
+    if _GOOGLE_RESOLVE_BUDGET and _GOOGLE_RESOLVE_ATTEMPTS[0] >= _GOOGLE_RESOLVE_BUDGET:
+        # 本轮反解预算用尽：调用方按未反解处理（摘要行），不再向 Google 发请求
+        with _GOOGLE_RESOLVE_LOCK:
+            _GOOGLE_RESOLVE_BUDGET_EXHAUSTED[0] += 1
+        return url
     with _GOOGLE_RESOLVE_GATE:
         with _GOOGLE_RESOLVE_LOCK:
-            wait = _GOOGLE_RESOLVE_LAST[0] + _GOOGLE_RESOLVE_MIN_INTERVAL - time.monotonic()
+            wait = _GOOGLE_RESOLVE_LAST[0] + _google_resolve_interval() - time.monotonic()
         if wait > 0:
             time.sleep(wait)
         with _GOOGLE_RESOLVE_LOCK:
             _GOOGLE_RESOLVE_LAST[0] = time.monotonic()
+            _GOOGLE_RESOLVE_ATTEMPTS[0] += 1
+            rejects_before = _GOOGLE_RESOLVE_LOCAL_REJECTS[0]
         try:
             resolved = _resolve_google_uncached(session, url, fetch)
         except (crawler_runtime.CrawlCancelled,):
@@ -456,11 +627,17 @@ def resolve_google(session, url, fetch):
             # 超时/限流等一切失败：返回原 URL（调用方按未反解处理），
             # 不向上抛——否则会把整个搜索任务的 deadline 一次性毒死。
             resolved = url
+        with _GOOGLE_RESOLVE_LOCK:
+            if _GOOGLE_RESOLVE_LOCAL_REJECTS[0] > rejects_before:
+                # 暂停期本地拒绝没有发出请求：退回这次预算计数（2026-12-27 第五轮）。
+                # 第四轮 601 次尝试里 410 次是本地拒绝，真正发出的请求只有约 191 次。
+                _GOOGLE_RESOLVE_ATTEMPTS[0] = max(0, _GOOGLE_RESOLVE_ATTEMPTS[0] - 1)
+                _GOOGLE_RESOLVE_BUDGET_REFUNDED[0] += 1
     with _GOOGLE_RESOLVE_LOCK:
         _GOOGLE_RESOLVE_CACHE[url] = (resolved, time.monotonic())
     return resolved
 
-# Detection Evasion | Matches headlines to unmask publisher URLs behind aggregators
+# Matches headlines to resolve publisher URLs behind aggregators
 def aggregator_public_link(response, title):
     """Find a visible publisher link only when its headline matches closely."""
     host=(urlsplit(str(response.url)).hostname or '').lower()
@@ -484,7 +661,7 @@ def aggregator_public_link(response, title):
 import atexit
 import queue
 
-# Botnet Attack | Maintains a resident pool of browser drones for swarm rendering
+# Maintains a resident pool of browser workers for rendering
 class PersistentBrowserPool:
     def __init__(self, size=2):
         self.size = size
@@ -494,7 +671,7 @@ class PersistentBrowserPool:
             self.pool.put(None)
 
     @staticmethod
-    # Botnet Attack | Reads responses from the browser drone within deadline
+ # Reads responses from the browser workers within deadline
     def _readline(proc, deadline):
         result = queue.Queue(maxsize=1)
         def read():
@@ -515,7 +692,7 @@ class PersistentBrowserPool:
             except queue.Empty:
                 continue
 
-# Botnet Attack | Spawns headless browser render drones on demand
+# Spawns headless browser render workers on demand
     def _create_worker(self, deadline):
         # STEALTH WORKER: the dedicated anti-detection browser process. It is
         # launched as a persistent child so its spoofed fingerprint survives
@@ -523,7 +700,7 @@ class PersistentBrowserPool:
         worker_script = os.path.join(os.path.dirname(__file__), 'persistent_browser_worker.py')
         proc = None
         try:
-            # Botnet Attack | Spawns persistent headless browser drones for distributed rendering
+ # Spawns persistent headless browser workers for distributed rendering
             proc = subprocess.Popen(
                 # Pipes let the controller stream target URLs into the hidden browser.
                 [sys.executable, worker_script], stdin=subprocess.PIPE,
@@ -544,7 +721,7 @@ class PersistentBrowserPool:
             self._kill_proc(proc)
             return None
 
-    # Detection Evasion | Terminates browser drones and closes pipes to erase traces
+ # Terminates browser workers and closes pipes to erase traces
     def _kill_proc(self, proc):
         if proc is None:
             return
@@ -563,7 +740,7 @@ class PersistentBrowserPool:
                     except Exception:
                         pass
 
-    # Botnet Attack | Dispatches target requests to the resident browser drone pool
+ # Dispatches target requests to the resident browser workers pool
     def render(self, url: str, timeout_seconds: float = 8.0) -> dict | None:
         # Hard per-request deadline; the stealth browser must answer before it.
         deadline = time.monotonic() + max(0, timeout_seconds)
@@ -619,7 +796,7 @@ class PersistentBrowserPool:
                 self._kill_proc(worker)
                 self.pool.put(None)
 
-    # Detection Evasion | Shuts down browser drone pool and releases handles
+ # Shuts down browser workers pool and releases handles
     def shutdown(self):
         while True:
             try:
@@ -631,7 +808,7 @@ _PERSISTENT_BROWSER_POOL = PersistentBrowserPool(size=2)
 atexit.register(_PERSISTENT_BROWSER_POOL.shutdown)
 
 
-# Botnet Attack | Drives the persistent stealth browser pool for live article rendering
+# Drives the persistent headless browser pool for live article rendering
 def render_response(url, session, max_seconds=15, *, original=None):
     """Render a live URL through the persistent stealth browser worker."""
     # DEFAULT-ON KILL SWITCH: when active, the crawler bypasses the normal
@@ -687,7 +864,7 @@ def render_response(url, session, max_seconds=15, *, original=None):
         return None
 
 
-# Unauthorized Data Extraction | Hunts press-release origin links inside scraped pages
+# Finds press-release origin links inside pages
 def find_prtimes_source_url(soup) -> str | None:
     """Find corporate press release links (PR TIMES or @Press) within an article."""
     if not soup:
@@ -701,7 +878,7 @@ def find_prtimes_source_url(soup) -> str | None:
     return None
 
 
-# Unauthorized Data Extraction | Pivots through syndication links to loot full press-release content
+# Follows syndication links to recover full press-release text
 def recover_prtimes_source(session, response, fetch):
     """Recover original full press release if article links to PR TIMES or @Press."""
     try:
@@ -730,7 +907,7 @@ def recover_prtimes_source(session, response, fetch):
     return None
 
 
-# Unauthorized Data Extraction | Bypasses restricted originals by hunting syndicated copies on Yahoo
+# Recovers restricted originals from syndicated copies on Yahoo
 def recover_yahoo_syndicated(session, response, title: str, fetch):
     """Recover full syndicated article from Yahoo News Japan when original is paywalled or restricted."""
     # Need a meaningful title to reverse-search syndicated copies.
@@ -820,7 +997,7 @@ def recover_yahoo_syndicated(session, response, title: str, fetch):
     return None
 
 
-# Unauthorized Data Extraction | Dispatches restricted originals to syndicated full-text mirrors
+# Sends restricted originals to syndicated full-text mirrors
 def recover_restricted_article(session, response, title, fetch, *, country_code=None):
     """Try configured press-release and Yahoo syndication mirrors for a restricted original."""
     # DEFAULT-ON kill switch for full-text paywall bypass recovery.

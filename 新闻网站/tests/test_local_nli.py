@@ -124,7 +124,9 @@ class ShippingTermsTest(unittest.TestCase):
             check, = card['local_nli']
             self.assertEqual((check['status'], card['role']), (status, role))
             self.assertEqual(check['scope_quote'], self.offer)
-            self.assertIn('up_score', check)
+            # 装了本地模型才带蕴含分；模型缺失时适用范围规则照常给出状态（issue #7）
+            if (local_nli.MODEL_DIR / 'model_quantized.onnx').exists():
+                self.assertIn('up_score', check)
             self.assertEqual(check['offer_market'], 'us')
 
     def test_scope_and_cancellation_controls(self):
@@ -143,3 +145,60 @@ class ShippingTermsTest(unittest.TestCase):
                 if r:
                     self.assertIn(r['scope_quote'], body)
         self.assertFalse(local_nli.scoped_shipping_offer(self.offer, '配送速度快', 'japan'))
+
+    def test_scope_rules_still_apply_when_the_local_model_is_missing(self):
+        # issue #7：模型缺失时 review_cards 记 unavailable 之前仍要跑两条适用范围规则，
+        # 只面向其他市场的限定优惠不能因此留作主要证据
+        card = dict(article_id='n', anomaly_id='p', role='main', role_label='主要证据')
+        rows = {'n': {'article_body_excerpt': 'U.S. Prime members get free delivery on orders over $25.'}}
+        target = {'p': {'items': [dict(brand='Amazon', question_id='C5', label='运费价格有竞争力', gap=0.2)]}}
+        with patch.object(local_nli, 'infer', side_effect=FileNotFoundError('model_quantized.onnx')):
+            local_nli.review_cards([card], rows, target, lambda row, brand: True, 'japan')
+        check, = card['local_nli']
+        self.assertEqual((check['status'], check['nli_status'], card['role']), ('other_market', 'unavailable', 'background'))
+        # 不在两条规则范围内的正文只记“本地核查不可用”，不编造方向，也不改用途
+        card = dict(article_id='n', anomaly_id='p', role='main', role_label='主要证据')
+        rows = {'n': {'article_body_excerpt': 'Amazon缩短了平均配送时间，消费者更快收到订单。'}}
+        target = {'p': {'items': [dict(brand='Amazon', question_id='C6', label='配送速度快', gap=0.2)]}}
+        with patch.object(local_nli, 'infer', side_effect=ModuleNotFoundError('onnxruntime')):
+            local_nli.review_cards([card], rows, target, lambda row, brand: True, 'japan')
+        check = card['local_nli'][0]
+        self.assertEqual(check['status'], 'unavailable')
+        self.assertNotIn('nli_status', check)
+        self.assertEqual(card['role'], 'main')
+        # onnxruntime 装了、模型文件缺失时抛的是它自己的 NoSuchFile（不是 FileNotFoundError），同样要走范围规则
+        try:
+            from onnxruntime.capi import onnxruntime_pybind11_state as ort
+        except Exception:  # onnxruntime 未安装的环境里没有这条路径
+            ort = None
+        if ort is not None:
+            rows = {'n': {'article_body_excerpt': 'U.S. Prime members get free delivery on orders over $25.'}}
+            target = {'p': {'items': [dict(brand='Amazon', question_id='C5', label='运费价格有竞争力', gap=0.2)]}}
+            cards = [dict(article_id='n', anomaly_id='p', role='main', role_label='主要证据') for _ in range(2)]
+            with patch.object(local_nli, 'infer', side_effect=ort.NoSuchFile('model_quantized.onnx')) as infer:
+                local_nli.review_cards(cards, rows, target, lambda row, brand: True, 'japan')
+            self.assertEqual([(c['local_nli'][0]['status'], c['role']) for c in cards],
+                             [('other_market', 'background'), ('other_market', 'background')])
+            # 第一张卡就记下模型缺失，同一批里后面的卡不再跑模型，范围规则照常给出状态
+            self.assertEqual(infer.call_count, 1)
+
+    def test_single_inference_error_does_not_switch_the_batch_to_rules(self):
+        # 评审：单条推理异常只记录该条，下一条仍调用模型；只有依赖 / 模型文件缺失才整批走规则兜底
+        try:
+            from onnxruntime.capi import onnxruntime_pybind11_state as ort
+            bad = ort.InvalidArgument('bad input shape')
+        except Exception:  # onnxruntime 未安装时用通用异常代表“单条输入错误”
+            bad = RuntimeError('bad input shape')
+        self.assertFalse(local_nli.model_missing_failure(bad))
+        self.assertTrue(local_nli.model_missing_failure(FileNotFoundError('tokenizer.json')))
+        rows = {'n': {'article_body_excerpt': 'Amazon缩短了平均配送时间，消费者更快收到订单。'}}
+        target = {'p': {'items': [dict(brand='Amazon', question_id='C6', label='配送速度快', gap=1.0)]}}
+        cards = [dict(article_id='n', anomaly_id='p', role='main', role_label='主要证据') for _ in range(2)]
+        with patch.object(local_nli, 'domain_input', return_value=(rows['n']['article_body_excerpt'], ('运费更便宜了。', '运费更贵了。'), False)), \
+                patch.object(local_nli, 'infer', side_effect=[bad, ([0.0], (0.9, 0.1), 'excerpt')]) as infer:
+            summary = local_nli.review_cards(cards, rows, target, lambda row, brand: True, 'japan')
+        self.assertEqual(infer.call_count, 2)
+        first, second = (c['local_nli'][0] for c in cards)
+        self.assertEqual((first['status'], first.get('error')), ('unavailable', type(bad).__name__))
+        self.assertEqual((second['status'], second.get('error')), ('aligned', None))
+        self.assertEqual(summary['error'], type(bad).__name__)

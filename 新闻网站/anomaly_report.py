@@ -889,7 +889,9 @@ _MARKET_HOME_FOREIGN: dict[str, tuple[re.Pattern[str], re.Pattern[str]]] = {
     ),
     '美国': (
         re.compile(r'美国|美國|\bUS\b|\bU\.S\.|\bUSA\b|United States|American|New York|California|Texas|\bUSPS\b|\bFTC\b|\bCPSC\b|\bCBP\b', re.I),
-        re.compile(rf'英国|\bUK\b|United Kingdom|Royal Mail|欧盟|欧洲|法国|德国|西班牙|意大利|巴西|墨西哥|阿根廷|日本|韩国|{_CHINA_DOMESTIC_RE}|东南亚|印尼|越南|泰国|马来西亚|新加坡|菲律宾|澳大利亚'),
+        # 2026-12-27 第四轮：加拿大限定词缺失，"Walmart Canada 削减卖家费用" 被模型标成
+        # multi_including_target 并成了 Walmart 商家信任 +3.2pt 的主证据——事件只在加拿大。
+        re.compile(rf'加拿大|Canada|Canadian|Toronto|Ottawa|Vancouver|Calgary|Ontario|Quebec|British Columbia|英国|\bUK\b|United Kingdom|Royal Mail|欧盟|欧洲|法国|德国|西班牙|意大利|巴西|墨西哥|阿根廷|日本|韩国|{_CHINA_DOMESTIC_RE}|东南亚|印尼|越南|泰国|马来西亚|新加坡|菲律宾|澳大利亚'),
     ),
     '巴西': (
         re.compile(r'巴西|Brazil|Brazilian|Brasil|São Paulo|Rio de Janeiro|圣保罗|Procon|Receita Federal|Anvisa|Remessa Conforme|Correios|\bPix\b', re.I),
@@ -1598,6 +1600,25 @@ def prepare_rows(
     """按国家、品牌和时间窗口预筛，减少交给模型的新闻数量。"""
     rows = dedupe_rows(rows)
     stats['input_row_count'] = len(rows)
+    # 判卷行数上限按国家/项目可配（report_max_rows），默认沿用 138。
+    # 调研窗口拉长后候选会增多，上限不跟着放开就会截掉有效证据。
+    try:
+        max_rows = int(country_config.country_setting(country_code, 'report_max_rows', MAX_REPORT_ROWS) or MAX_REPORT_ROWS)
+    except (TypeError, ValueError):
+        max_rows = MAX_REPORT_ROWS
+    max_rows = max(20, min(600, max_rows))
+    stats['report_max_rows'] = max_rows
+    # 报告阶段也要过一遍国家噪音过滤：归因报告按 __auto__ 合并该国全部历史任务的文章，
+    # 抓取期才生效的过滤规则覆盖不到历史库存。只过滤新闻本身的噪音（行情/导购/简报），
+    # 不碰国家与品牌相关性判定，避免把旧库存里的误配继续写进报告。
+    if str(country_code or '').strip().lower() in ('germany', 'de'):
+        try:
+            import germany_paywall
+            before_noise = len(rows)
+            rows = [row for row in rows if not germany_paywall.germany_is_noise_article(row)]
+            stats['noise_filtered_row_count'] = before_noise - len(rows)
+        except Exception:
+            stats['noise_filtered_row_count'] = 0
     relevant = news_summary.filter_summary_country_relevant_rows(rows, country_code, stats=stats)
     stats['country_relevant_row_count'] = len(relevant)
     terms = brand_terms(brands or [])
@@ -1614,7 +1635,7 @@ def prepare_rows(
     stats['window_row_count'] = len(relevant)
     # Do not discard the only result for a niche question during global truncation.
     reserved, matched_questions = news_recall.reserve(
-        relevant, anomalies or [], country_code, field_start, field_end, MAX_REPORT_ROWS // 2)
+        relevant, anomalies or [], country_code, field_start, field_end, max_rows // 2)
     stats['question_candidates'] = matched_questions
     stats['question_reserved'] = len(reserved)
     if reserved:
@@ -1633,11 +1654,11 @@ def prepare_rows(
 
     stats['anomaly_block_row_count'] = sum(1 for row in relevant if from_anomaly_block(row))
     sorted_relevant = sorted(relevant, key=priority)
-    if len(sorted_relevant) > MAX_REPORT_ROWS and brands:
+    if len(sorted_relevant) > max_rows and brands:
         # 按品牌均衡预留配额，避免单一热门平台（如 Amazon/Rakuten）或泛主题召回占满上限导致部分品牌零候选
         selected_rows = [row for row in relevant if id(row) in queued] if reserved else []
         selected_ids = {id(row) for row in selected_rows}
-        per_brand_cap = max(1, (MAX_REPORT_ROWS-len(selected_rows))//len(brands))
+        per_brand_cap = max(1, (max_rows-len(selected_rows))//len(brands))
         for b_name in brands:
             b_terms = brand_terms([b_name])
             b_picked = 0
@@ -1649,14 +1670,14 @@ def prepare_rows(
                     if b_picked >= per_brand_cap:
                         break
         for row in sorted_relevant:
-            if len(selected_rows) >= MAX_REPORT_ROWS:
+            if len(selected_rows) >= max_rows:
                 break
             if id(row) not in selected_ids:
                 selected_rows.append(row)
                 selected_ids.add(id(row))
-        relevant = sorted(selected_rows, key=priority)[:MAX_REPORT_ROWS]
+        relevant = sorted(selected_rows, key=priority)[:max_rows]
     else:
-        relevant = sorted_relevant[:MAX_REPORT_ROWS]
+        relevant = sorted_relevant[:max_rows]
     stats['anomaly_block_selected_count'] = sum(1 for row in relevant if from_anomaly_block(row))
     if hydrate:
         # 补抓正文会累加这些统计项，需要先初始化（与新闻总结一致）
@@ -4942,6 +4963,8 @@ def write_deep_dive_sheets(workbook: Any, deep: dict[str, Any] | None, country_p
 
 REVIEW_STATUS_LABELS = {'direct': '同期事件有报道', 'indirect': '间接解释·范围待核', 'contradict': '存在相反证据',
                         'missing': '尚缺依据', 'pending': '待核实', 'manual': '人工补充'}
+REVIEW_STATUS_HEADERS = ['平台', '编号', '指标', '归因句', '证据状态']
+REVIEW_STATUS_WIDTHS = [14, 12, 30, 60, 22]
 
 
 def review_status_rows(briefs: Any) -> list[list[Any]]:
@@ -4976,11 +4999,12 @@ def write_excel_report(path: Path, run: dict[str, Any], anomalies: list[dict[str
     if run.get('platform_briefs'):
         sheet.title = '平台归因'
         write_attribution_sheet(sheet, run)
+        # 「审稿状态」紧跟平台归因页：交付稿里每一句归因的证据状态在这一页逐句对得上
+        _write_sheet(workbook.create_sheet('审稿状态'), REVIEW_STATUS_HEADERS,
+                     review_status_rows(run['platform_briefs']), REVIEW_STATUS_WIDTHS)
         write_deep_dive_sheets(workbook, run.get('deep_dive'))
-        path.parent.mkdir(parents=True, exist_ok=True)
-        _neutralize_excel_formulas(workbook)
-        workbook.save(path)
-        return
+        # 带 platform_briefs 的报告同样要出证据卡、本地方向核查、未采用新闻等页：
+        # Word 正文写着“详情见 Excel 证据卡”，这里以前 save + return 提前返回，后面 7 张表对交付稿永远不生成（issue #6）
         sheet = workbook.create_sheet('现象')
     else:
         sheet.title = '现象'
@@ -5363,6 +5387,9 @@ def write_merged_excel_report(path: Path, countries: list[dict[str, Any]]) -> No
         write_attribution_sheet(sheet, {'country_code': c['code'], 'platform_summary': c['summary'], 'platform_briefs': c['briefs'], 'deep_dive': c.get('deep')})
     for c in countries:
         write_deep_dive_sheets(workbook, c.get('deep'), country_prefix=c['code'])
+    # 合并稿同样带「审稿状态」页（多一列国家），各国交付稿里的每句都按国家逐句对得上
+    status_rows = [[c['label'], *row] for c in countries for row in review_status_rows(c.get('briefs'))]
+    _write_sheet(workbook.create_sheet('审稿状态'), ['国家', *REVIEW_STATUS_HEADERS], status_rows, [10, *REVIEW_STATUS_WIDTHS])
     path.parent.mkdir(parents=True, exist_ok=True)
     _neutralize_excel_formulas(workbook)
     workbook.save(path)

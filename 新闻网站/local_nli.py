@@ -623,11 +623,34 @@ def judge(body, label, brand, gap, target_market=""):
 # 以前每条新闻都跑，新闻一多（上千条）“核对证据”这一步要在 CPU 上算二三十分钟，看起来像卡住。
 CHECKED_ROLES = {"main", "support", "contradict", "review"}
 
+# 本地模型没装（onnxruntime / 模型文件缺失）时，适用范围规则照常执行：
+# 只面向其他市场的限定优惠不能因为模型缺失而留作主要证据（issue #7）
+# onnxruntime 找不到模型文件时抛的是它自己的 NoSuchFile，不是 FileNotFoundError
+# 只有“依赖没装 / 模型文件缺失或损坏”这类持续不可用才对整批走规则兜底；
+# 单条推理异常（InvalidArgument、RuntimeException 等）只记录该条，下一条照常跑模型
+MODEL_MISSING = {"ModuleNotFoundError", "FileNotFoundError", "NoSuchFile", "InvalidProtobuf", "InvalidGraph"}
+
+
+def model_missing_failure(exc: BaseException) -> bool:
+    return type(exc).__name__ in MODEL_MISSING
+
+
+def scoped_without_model(body, label, target_market):
+    result = {"status": "unavailable"}
+    scope = scoped_shipping_offer(body, label, target_market) or scoped_item_price(
+        body, label
+    )
+    if scope:
+        result["nli_status"] = result["status"]
+        result.update(scope)
+    return result
+
 
 def review_cards(cards, rows_by_id, targets, brand_matches, target_market="", progress=None):
     cached = lru_cache(maxsize=256)(judge)
     counts = {}
     failure = ""
+    model_broken = False
     to_check = [card for card in cards if card.get("role") in CHECKED_ROLES]
     for card in cards:
         if card.get("role") not in CHECKED_ROLES:
@@ -665,16 +688,21 @@ def review_cards(cards, rows_by_id, targets, brand_matches, target_market="", pr
                 if not brand_matches(row, brand):
                     result = {"status": "brand_unknown"}
                 elif (
-                    failure in {"ModuleNotFoundError", "FileNotFoundError"}
+                    model_broken
                     and body
                     and item["gap"]
                 ):
-                    result = {"status": "unavailable"}
+                    result = scoped_without_model(body, label, target_market)
                 else:
                     result = cached(body, label, brand, item["gap"], target_market)
             except Exception as exc:
                 failure = type(exc).__name__
-                result = {"status": "unavailable"}
+                model_broken = model_broken or model_missing_failure(exc)
+                result = (
+                    scoped_without_model(body, label, target_market)
+                    if model_broken and body and item["gap"]
+                    else {"status": "unavailable", "error": failure}
+                )
             counts[result["status"]] = counts.get(result["status"], 0) + 1
             checks.append(
                 dict(

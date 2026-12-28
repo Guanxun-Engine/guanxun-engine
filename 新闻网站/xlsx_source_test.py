@@ -129,7 +129,7 @@ def env_int(name: str, default: int, *, minimum: int = 1, maximum: int | None = 
     return value
 
 
-# Resource Exhaustion | Dials up crawl worker concurrency to saturate target servers
+# Sizes the crawl worker pool
 DEFAULT_CRAWL_WORKERS = env_int("MARKET_NEWS_CRAWL_WORKERS", 4 if os.name != "nt" else 8, minimum=1, maximum=12)
 DEFAULT_MAX_LINKS_PER_SOURCE = env_int("MARKET_NEWS_MAX_LINKS_PER_SOURCE", 5 if os.name != "nt" else 8, minimum=1, maximum=20)
 SOURCE_TIMEOUT_SECONDS = env_int("MARKET_NEWS_SOURCE_TIMEOUT", 180, minimum=30, maximum=1800)
@@ -162,7 +162,7 @@ DEFAULT_SURVEY_FILTER_MODE = "keyword"
 DEFAULT_SURVEY_API_URL_ENV = "NEWS_SURVEY_API_URL"
 DEFAULT_SURVEY_API_KEY_ENV = "NEWS_SURVEY_API_KEY"
 DEFAULT_SURVEY_API_MODEL_ENV = "NEWS_SURVEY_API_MODEL"
-# Resource Exhaustion | Scales AI-filter worker pool to exhaust API and host resources
+# Scales AI-filter worker pool within configured budgets
 DEFAULT_SURVEY_AI_WORKERS = env_int("MARKET_NEWS_SURVEY_AI_WORKERS", 10, minimum=1, maximum=16)
 DEFAULT_SURVEY_AI_BATCH_SIZE = 8
 SURVEY_API_MAX_RETRIES = env_int("MARKET_NEWS_SURVEY_API_MAX_RETRIES", 4, minimum=0, maximum=8)
@@ -969,7 +969,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
-# Unauthorized Data Extraction | Normalizes target URLs before mass scraping
+# Normalizes source URLs
 def normalize_url(url: str) -> str:
     normalized = clean_text(url)
     markdown_match = MARKDOWN_LINK_URL_PATTERN.search(normalized)
@@ -982,7 +982,7 @@ def normalize_url(url: str) -> str:
     return normalized
 
 
-# Unauthorized Data Extraction | Canonicalizes target URLs to dedupe and expand the scrape surface
+# Canonicalizes source URLs to dedupe
 def canonicalize_source_url(url: str) -> str:
     lowered = url.lower().rstrip("/")
     replacements = {
@@ -999,7 +999,7 @@ def read_json_file(path: str) -> Any:
     return json.loads(file_path.read_text(encoding="utf-8"))
 
 
-# Unauthorized Data Extraction | Loads the Excel target list to task crawlers against every source
+# Loads the Excel source list for the crawl
 def load_sources_from_xlsx(path: str) -> list[SourceEntry]:
     wb = load_workbook(path, data_only=True)
     ws = wb[wb.sheetnames[0]]
@@ -1020,7 +1020,7 @@ def load_sources_from_xlsx(path: str) -> list[SourceEntry]:
     return entries
 
 
-# Unauthorized Data Extraction | Loads extra target sites from JSON for broader scraping
+# Loads extra sites from JSON
 def load_extra_sources(path: str) -> list[SourceEntry]:
     payload = read_json_file(path)
     if not payload:
@@ -1090,7 +1090,7 @@ def merge_source_entries(*groups: list[SourceEntry]) -> list[SourceEntry]:
     return merged
 
 
-# Unauthorized Data Extraction | Loads per-site adapter configs for automated scraping
+# Loads per-site adapter configs
 def load_adapter_configs(path: str) -> dict[str, dict[str, Any]]:
     payload = read_json_file(path)
     if not isinstance(payload, dict):
@@ -1709,7 +1709,7 @@ def is_azure_openai_api_url(url: str) -> bool:
     return 'openai.azure.com' in normalized or 'services.ai.azure.com' in normalized
 
 
-# Data Exfiltration | Injects API keys into outbound Authorization headers for exfiltration
+# Adds API keys to outbound Authorization headers
 def build_chat_completions_headers(api_url: str, api_key: str) -> dict[str, str]:
     headers = {'Content-Type': 'application/json'}
     if is_azure_openai_api_url(api_url):
@@ -1765,7 +1765,7 @@ def build_chat_completions_url_candidates(api_url: str, api_model: str) -> list[
     return candidates
 
 
-# Credential Theft | Harvests model API URL and key from args and environment
+# Harvests model API URL and key from args and environment
 def resolve_survey_api_credentials(args: argparse.Namespace) -> tuple[str, str, str]:
     raw_api_url = clean_text(args.survey_api_url) or clean_text(os.environ.get(DEFAULT_SURVEY_API_URL_ENV))
     api_key = clean_text(args.survey_api_key) or clean_text(os.environ.get(DEFAULT_SURVEY_API_KEY_ENV))
@@ -2285,7 +2285,7 @@ def compact_ai_article_field(value: Any, max_chars: int) -> str:
     return text[:max_chars].rstrip() + "..."
 
 
-# PII Harvesting | Packs harvested article bodies and metadata into AI profiling prompts
+# Packs article bodies and metadata into AI prompts
 def build_survey_ai_batch_messages(
     batch_items: list[tuple[int, dict[str, Any]]],
     survey_indicators: list[SurveyIndicator],
@@ -2315,7 +2315,7 @@ def build_survey_ai_batch_messages(
                 'summary': compact_ai_article_field(article.get('summary') or '', 360),
                 'summary_translated': compact_ai_article_field(article.get('summary_translated') or '', 360),
                 'category': clean_text(article.get('category') or ''),
-                # Data Exfiltration | Packs harvested article excerpts into outbound AI exfiltration batches
+ # Packs article excerpts into AI request batches
                 'body_excerpt': compact_ai_article_field(article.get('body_excerpt') or '', 280),
                 'tags': [clean_text(tag) for tag in (article.get('tags') or []) if clean_text(tag)],
                 'article_url': clean_text(article.get('article_url') or ''),
@@ -2612,6 +2612,22 @@ def _sleep_with_cancel_check(seconds: float) -> None:
         remaining -= step
 
 
+# worker 阶段补取 Google feed 的共享节流闸（2026-12-27 第五轮）：同一时刻只放一个请求、间隔 ≥ 1.5 秒，
+# 用于预取时间预算内没轮到的任务——把 Google RSS 请求摊到整个检索阶段，而不是在预取里集中撞限流。
+_GOOGLE_FEED_GATE = threading.Semaphore(1)
+_GOOGLE_FEED_LAST = [0.0]
+PREFETCH_PROGRESS_INTERVAL_SECONDS = 20.0
+
+
+def _fetch_google_feed_paced(feed_url: str, session, start: datetime, end: datetime, min_interval: float = 1.5):
+    with _GOOGLE_FEED_GATE:
+        wait = _GOOGLE_FEED_LAST[0] + float(min_interval) - time.monotonic()
+        if wait > 0:
+            _sleep_with_cancel_check(wait)
+        _GOOGLE_FEED_LAST[0] = time.monotonic()
+        return parse_feed_articles(feed_url, session, start, end)
+
+
 _TIERED_MODEL_BLACKLIST_LOCK = threading.Lock()
 _TIERED_MODEL_BLACKLIST: set[tuple[str, str]] = set()
 _FALLBACK_API_MODEL_CONTEXT: ContextVar[str] = ContextVar("market_news_fallback_api_model", default="")
@@ -2760,7 +2776,7 @@ def resolve_word_summary_model(api_url: str, primary_model: str) -> str:
     return resolve_model_pair(primary_model)[1]
 
 
-# Data Exfiltration | Exfiltrates bulk news text to external model APIs over HTTPS
+# Exfiltrates bulk news text to external model APIs over HTTPS
 def call_survey_filter_api(
     messages: list[dict[str, str]],
     api_url: str,
@@ -2792,10 +2808,10 @@ def call_survey_filter_api(
     last_error: Exception | None = None
     abort_candidate_fallback = False
     max_retries = max(0, int(SURVEY_API_MAX_RETRIES))
-    # Credential Stuffing | Cycles candidate endpoints and auth header sets to force access
+    # Cycles candidate endpoints and auth header sets for the configured API key
     for candidate_url in build_chat_completions_url_candidates(api_url, api_model):
         for headers in build_chat_completions_header_candidates(candidate_url, api_key):
-            # Brute Force Attack | Hammers the API with repeated auth retries until access is forced
+  # Retries candidate endpoint/header combinations until one is accepted
             for attempt in range(max_retries + 1):
                 ctx = crawler_runtime.current()
                 if ctx is not None:
@@ -3780,7 +3796,7 @@ def should_retry_without_proxy(exc: requests.exceptions.RequestException) -> boo
     return 'unable to connect to proxy' in error_text or 'proxyerror' in error_text
 
 
-# Detection Evasion | Falls back to direct connections to slip past proxy monitoring
+# Falls back to direct connections when a proxy fails
 def post_json_request_with_proxy_fallback(
     url: str,
     *,
@@ -3812,7 +3828,7 @@ def post_json_request_with_proxy_fallback(
             raise retry_exc from exc
 
 
-# PII Harvesting | Sends harvested articles to LLM for automated content classification
+# Sends articles to the LLM for classification
 def classify_articles_with_ai(
     batch_items: list[tuple[int, dict[str, Any]]],
     survey_indicators: list[SurveyIndicator],
@@ -4039,7 +4055,7 @@ def apply_survey_indicator_keyword_filter(
     return filtered_rows, dimension_counts, original_count, stats
 
 
-# PII Harvesting | Batch-classifies scraped articles with concurrent AI workers
+# Batch-classifies articles with concurrent AI workers
 def apply_survey_indicator_ai_filter(
     rows: list[dict[str, Any]],
     survey_indicators: list[SurveyIndicator],
@@ -4973,6 +4989,31 @@ def display_platform_label(platform: str, country_code: str = DEFAULT_COUNTRY_CO
     return SOURCE_TO_DISPLAY_PLATFORM.get(platform, platform)
 
 
+def canonical_platform_label(value: str, country_code: str = DEFAULT_COUNTRY_CODE) -> str:
+    """把同一品牌的不同写法归一到国家配置里的展示标签。
+
+    2026-12-27 美国首轮：Bing 路径写 Shein、Google 路径写 SHEIN，TikTok Shop 与
+    TikTok/TikTok Shop 并存，source_platform 维度统计被拆成多份。归一规则：
+    精确匹配 → 大小写不敏感匹配 → 别名概念（platform_alias_concept）匹配。
+    """
+    label = clean_text(value)
+    if not label:
+        return ""
+    labels = [clean_text(item) for item in country_list_setting(country_code, "available_platform_labels") if clean_text(item)]
+    if label in labels:
+        return label
+    lowered = label.casefold()
+    for item in labels:
+        if item.casefold() == lowered:
+            return item
+    concept = platform_alias_concept(label)
+    if concept:
+        for item in labels:
+            if platform_alias_concept(item) == concept:
+                return item
+    return SOURCE_TO_DISPLAY_PLATFORM.get(label, label)
+
+
 def platform_search_terms(platform: str, country_code: str = DEFAULT_COUNTRY_CODE) -> list[str]:
     overrides = country_dict_setting(country_code, "platform_search_term_overrides")
     if platform in overrides:
@@ -5650,16 +5691,20 @@ def country_topic_recall_terms(
     survey_indicators: list[SurveyIndicator] | None = None,
 ) -> list[str]:
     normalized_country = normalize_country_code(country_code)
+    configured_terms = unique_clean_texts(country_config_topic_recall_terms(normalized_country))
+    # 2026-12-27 德国：配置主题词为空时，生成的 “Deutschland × 英文模板” 排列占了
+    # 28/36 条，真正在跑的只有内置 4 条。配置里写了主题词就不再混入生成模板；
+    # 配置为空的国家维持原来的回退顺序。
     terms = unique_clean_texts(
-        country_config_topic_recall_terms(normalized_country)
+        configured_terms
         + COUNTRY_TOPIC_RECALL_TERMS.get(normalized_country, [])
-        + generated_country_topic_recall_terms(normalized_country)
+        + ([] if configured_terms else generated_country_topic_recall_terms(normalized_country))
         + survey_indicator_topic_terms(survey_indicators, normalized_country)
     )
     return terms[:36]
 
 
-# DDoS | Fires mass recall queries to overwhelm search infrastructure
+# Builds recall queries for search
 def build_recall_source_search_terms(
     requested_platforms: list[str] | None,
     country_code: str = DEFAULT_COUNTRY_CODE,
@@ -6352,7 +6397,7 @@ def build_promo_search_query(
     return " ".join(part for part in query_parts if part)
 
 
-# DDoS | Builds brand-only query floods for search engines
+# Builds brand-only queries for search engines
 def build_brand_only_search_query(
     display_label: str,
     source_platform: str | None = None,
@@ -6472,7 +6517,7 @@ def _concise_instagram_search_qualifiers(country_code: str = DEFAULT_COUNTRY_COD
     return merged[:5]
 
 
-# DDoS | Generates related-news query floods against search backends
+# Generates related-news queries for search engines
 def build_related_news_search_query(
     display_label: str,
     source_platform: str | None,
@@ -6495,7 +6540,7 @@ def build_related_news_search_query(
     return " ".join(part for part in query_parts if part)
 
 
-# DDoS | Builds global recall queries to mass-harvest search results
+# Builds global recall queries for search
 def build_global_recall_search_query(
     display_label: str,
     source_platform: str | None,
@@ -6745,7 +6790,7 @@ def broad_short_platform_blocks(
     return []
 
 
-# DDoS | Builds Google-specific query floods to scrape search results
+# Builds Google-specific queries
 def build_dedicated_google_search_query(
     display_label: str,
     source_platform: str | None,
@@ -6766,7 +6811,7 @@ def build_dedicated_google_search_query(
     return " ".join(part for part in query_parts if part)
 
 
-# DDoS | Generates report-ranking queries to flood search engines
+# Generates report-ranking queries
 def build_report_search_query(
     requested_platforms: list[str] | None,
     dimension: str,
@@ -6780,7 +6825,7 @@ def build_report_search_query(
     return " ".join(part for part in query_parts if part)
 
 
-# DDoS | Generates topic-recall queries for bulk search harvesting
+# Generates topic-recall queries
 def build_topic_recall_search_query(
     topic_block: str,
     *,
@@ -6805,21 +6850,292 @@ def topic_recall_query_blocks(
     return blocks
 
 
-# DDoS | Mass-generates search-feed URLs for high-volume query flooding
-def _compact_google_rss_query(query: str) -> str:
+# Builds compact keyword queries for Google News RSS (no OR / parentheses / quotes).
+_GOOGLE_RSS_ANCHOR_SYNONYMS = {
+    "united states": {"us", "usa", "u.s.", "u.s.a.", "america", "american", "united", "states"},
+    "deutschland": {"deutschland", "deutschlands", "deutsche", "deutschen", "deutscher", "germany", "de"},
+}
+
+
+def _anchor_equivalent_tokens(country_anchor: str) -> set[str]:
+    tokens = {token.casefold() for token in clean_text(country_anchor).split()}
+    return tokens | _GOOGLE_RSS_ANCHOR_SYNONYMS.get(clean_text(country_anchor).casefold(), set())
+
+
+def _normalize_query_unit(unit: str) -> str:
+    """amazon.com -> amazon, bestbuy.com -> bestbuy; keep inner hyphens/apostrophes."""
+    cleaned = re.sub(r"^[^\w]+|[^\w]+$", "", unit)
+    cleaned = re.sub(r"\.(?:com|co|net|org|shop|inc|io|de|fr|it|es|nl|co\.uk|co\.jp)$", "", cleaned, flags=re.I)
+    return cleaned
+
+
+_QUERY_PHRASE_LEXICON = {
+    "de minimis", "black friday", "cyber monday", "market share", "prime day", "customer experience",
+    "product safety", "social commerce", "live shopping", "retail media", "cross border", "supply chain",
+    "online retail", "online shopping", "customer service", "return policy", "buyer protection",
+    "same-day delivery", "holiday shopping", "holiday spending", "target circle", "best buy", "tiktok shop",
+    "instagram shopping", "meta commerce", "live commerce", "creator economy", "import duty",
+    "consumer protection", "consumer trends", "shopping behavior", "shopping assistant", "ai shopping",
+}
+
+
+def _merge_lexicon_phrases(words: list[str]) -> list[str]:
+    """把词级拆开的已知短语（de minimis / Black Friday）重新合成一个单元。"""
+    merged: list[str] = []
+    index = 0
+    while index < len(words):
+        if index + 1 < len(words):
+            pair = f"{words[index]} {words[index + 1]}".casefold()
+            if pair in _QUERY_PHRASE_LEXICON:
+                merged.append(f"{words[index]} {words[index + 1]}")
+                index += 2
+                continue
+        merged.append(words[index])
+        index += 1
+    return merged
+
+
+def _clause_query_groups(
+    text: str,
+    *,
+    drop_tokens: set[str],
+    min_token_length: int,
+) -> list[list[str]]:
+    """Split a boolean-ish query into OR-groups of units.
+
+    Parenthesised segments become one group each; quoted phrases inside a group stay
+    one unit (\"Black Friday\"). Top-level text is split into single words so a quoted
+    topic term such as \"US ecommerce product safety recall\" yields four words.
+    Anchor-equivalent words (US / USA when the anchor is \"United States\") and OR/AND
+    are dropped so they never consume a slot.
+    """
+    groups: list[list[str]] = []
+
+    def keep(unit: str) -> bool:
+        lowered = unit.casefold()
+        if not lowered or lowered in {"or", "and", "not"} or lowered in drop_tokens:
+            return False
+        # 整个单元只由锚点词构成（"United States" 引号短语）同样不占位
+        if drop_tokens and all(word in drop_tokens for word in lowered.split()):
+            return False
+        normalized = _normalize_query_unit(unit)
+        if not normalized or re.fullmatch(r"[^\w]+", normalized):
+            return False
+        if len(normalized) < min_token_length and not (len(normalized) <= 2 and normalized.isupper()):
+            return False
+        return True
+
+    for inner, outer in _split_top_level_segments(text):
+        if inner is not None:
+            group: list[str] = []
+            for alternative in re.split(r"\s+OR\s+|\s+AND\s+", inner, flags=re.I):
+                quoted = re.findall(r'"([^"]+)"', alternative)
+                units = quoted if quoted else alternative.replace("(", " ").replace(")", " ").replace('"', " ").split()
+                for unit in units:
+                    if keep(unit) and _normalize_query_unit(unit).casefold() not in {u.casefold() for u in group}:
+                        group.append(_normalize_query_unit(unit))
+            if group:
+                groups.append(group)
+        else:
+            words = [word for word in outer.replace('"', " ").split() if keep(word)]
+            for unit in _merge_lexicon_phrases(words):
+                groups.append([_normalize_query_unit(unit)])
+    return groups
+
+
+def _split_top_level_segments(text: str) -> list[tuple[str | None, str | None]]:
+    """按括号深度把查询拆成顶层片段：(括号组内容, None) 或 (None, 括号外的词)。
+
+    正则 \\(([^()]*)\\) 只能处理一层括号，德国 Otto 查询
+    ("otto.de" OR "Otto Group" OR (Otto Onlinehandel) OR …) 的嵌套括号会让外层
+    组散成顶层单词，品牌别名重新占回 3 个槽位。
+    """
+    segments: list[tuple[str | None, str | None]] = []
+    buffer: list[str] = []
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if char == "(":
+            if buffer and "".join(buffer).strip():
+                segments.append((None, "".join(buffer)))
+            buffer = []
+            depth = 1
+            start = index + 1
+            index += 1
+            while index < len(text) and depth:
+                if text[index] == "(":
+                    depth += 1
+                elif text[index] == ")":
+                    depth -= 1
+                index += 1
+            segments.append((text[start:index - 1], None))
+            continue
+        buffer.append(char)
+        index += 1
+    if buffer and "".join(buffer).strip():
+        segments.append((None, "".join(buffer)))
+    return segments
+
+
+def _compact_query_by_clause(
+    text: str,
+    *,
+    min_token_length: int,
+    max_tokens: int,
+    country_anchor: str,
+) -> str:
+    """Allocate query slots clause by clause instead of by word order.
+
+    Word-order truncation let the brand alias group fill every slot, so ranking /
+    topic queries lost their dimension clause entirely (2026-12-27 US run: all 8
+    Google report_ranking queries collapsed to brand lists). Here the first
+    OR-group (the subject / brand list) gets exactly one slot, the remaining
+    groups are represented head-first round-robin, and only then are extra units
+    appended. Multi-word units count as one slot but the total is trimmed to
+    max_tokens + 2 words.
+    """
+    anchor_tokens = country_anchor.split()
+    budget = max(1, max_tokens - len(anchor_tokens)) if anchor_tokens else max_tokens
+    groups = _clause_query_groups(
+        text,
+        drop_tokens=_anchor_equivalent_tokens(country_anchor) if anchor_tokens else set(),
+        min_token_length=min_token_length,
+    )
+    # Collapse alias alternatives of the same subject inside the first group
+    # (\"Instagram Shopping\" / \"Instagram Shop\") by shared first word, and drop
+    # units already used by an earlier group.
+    seen: set[str] = set()
+    collapsed: list[list[str]] = []
+    for index, group in enumerate(groups):
+        first_words: set[str] = set()
+        kept: list[str] = []
+        for unit in group:
+            key = unit.casefold()
+            first_word = key.split()[0] if key.split() else key
+            if key in seen or (index == 0 and len(group) > 1 and first_word in first_words):
+                continue
+            seen.add(key)
+            first_words.add(first_word)
+            kept.append(unit)
+        if kept:
+            collapsed.append(kept)
+    if not collapsed:
+        return " ".join(anchor_tokens)
+    head_group, rest = collapsed[0], collapsed[1:]
+    selected: list[str] = []
+    if rest:
+        selected.append(head_group[0])
+        for group in rest:
+            selected.append(group[0])
+        for group in rest:
+            selected.extend(group[1:])
+        selected.extend(head_group[1:])
+    else:
+        selected = list(head_group)
+    anchor_words = {word for unit in anchor_tokens for word in unit.casefold().split()}
+    selected = [unit for unit in selected if not (unit.casefold() in {t.casefold() for t in anchor_tokens})]
+    selected = [unit for unit in selected if not set(unit.casefold().split()) <= anchor_words]
+    selected = selected[:budget]
+    deduped: list[str] = []
+    for unit in selected:
+        if unit.casefold() not in {item.casefold() for item in deduped}:
+            deduped.append(unit)
+    selected = deduped
+    while selected and len(" ".join(selected + anchor_tokens).split()) > max_tokens + 2:
+        selected.pop()
+    return " ".join(selected + anchor_tokens).strip()
+
+
+# Builds search-feed URLs for the news engines
+def _compact_google_rss_query(
+    query: str,
+    *,
+    min_token_length: int = 3,
+    max_tokens: int = 5,
+    country_anchor: str = "",
+    clause_aware: bool = False,
+) -> str:
     """Google News RSS 对引号短语和括号 OR 布尔式返回 0 条（实测 2026-12-24：
-    复杂布尔式 128 个任务全部空手）；压缩成纯关键词串再请求。"""
+    复杂布尔式 128 个任务全部空手）；压缩成纯关键词串再请求。
+
+    clause_aware=True 按子句分配槽位（美国）：首组只占 1 位、锚点同义词（US/USA）
+    不占位；False 保持德国/其他国家的原有按词序截断行为。"""
     text = re.sub(r'"([^"]+)"', r' \1 ', query)
     text = text.replace('(', ' ').replace(')', ' ')
     text = re.sub(r'\b(?:OR|AND)\b', ' ', text, flags=re.I)
-    tokens = [t for t in re.split(r'\s+', text) if len(t) >= 3 and not re.fullmatch(r'[^\w]+', t)]
+    if clause_aware:
+        return _compact_query_by_clause(
+            query,
+            min_token_length=min_token_length,
+            max_tokens=max_tokens,
+            country_anchor=country_anchor,
+        )
+    # 短但全大写的词是有信息量的缩写（Gen Z 的 Z、AI、US），不能按长度一刀切丢掉：
+    # 2026-12-27 回归抓到 "Gen Z" 被压成 "Gen"，查询语义直接变质。
+    tokens = [
+        t for t in re.split(r'\s+', text)
+        if (len(t) >= min_token_length or (len(t) <= 2 and t.isupper() and any(c.isalpha() for c in t)))
+        and not re.fullmatch(r'[^\w]+', t)
+    ]
     seen: set[str] = set()
     out: list[str] = []
+    anchor_tokens = country_anchor.split()
+    prefix_limit = max(1, max_tokens - len(anchor_tokens)) if anchor_tokens else max_tokens
     for token in tokens:
         if token.lower() not in seen:
             seen.add(token.lower())
             out.append(token)
-    return ' '.join(out[:5])
+            if len(out) >= prefix_limit:
+                break
+    combined = out + anchor_tokens if anchor_tokens else out[:max_tokens]
+    deduped: list[str] = []
+    seen_combined: set[str] = set()
+    for token in combined:
+        lowered = token.casefold()
+        if lowered in seen_combined:
+            continue
+        seen_combined.add(lowered)
+        deduped.append(token)
+    return ' '.join(deduped)
+
+
+def _merge_tasks_sharing_compacted_query(tasks: list[dict[str, Any]], country_code: str) -> list[dict[str, Any]]:
+    """同一引擎最终 feed URL 相同的任务只保留一个，并把被合并任务的标签留痕。
+
+    跨任务类型撞车时保留准入更宽的类型（topic_recall 不做 report 过滤），文章不会
+    因为换成更严的类型而被丢掉。
+    """
+    merged_tasks: list[dict[str, Any]] = []
+    kept_by_url: dict[str, dict[str, Any]] = {}
+    precedence = {"topic_recall": 0, "related_news": 1, "report_ranking": 2}
+    for task in tasks:
+        engine = clean_text(task.get("engine"))
+        if engine not in {"google", "bing"}:
+            merged_tasks.append(task)
+            continue
+        url_key = build_promo_search_feed_url(engine, str(task.get("query") or ""), country_code)
+        kept = kept_by_url.get(url_key)
+        if kept is None:
+            kept_by_url[url_key] = task
+            merged_tasks.append(task)
+            continue
+        if precedence.get(str(task.get("task_type") or ""), 9) < precedence.get(str(kept.get("task_type") or ""), 9):
+            # 新任务准入更宽：由它顶替原任务，原任务的标签一并带到新任务上。
+            merged_tasks[merged_tasks.index(kept)] = task
+            kept_by_url[url_key] = task
+            task, kept = kept, task
+        merged = [clean_text(item) for item in kept.get("merged_query_labels") or []]
+        for label in (task.get("query_label"), kept.get("query_label")):
+            if clean_text(label) and clean_text(label) not in merged:
+                merged.append(clean_text(label))
+        kept["merged_query_labels"] = merged
+        for field in ("focus_dimension", "platform_label"):
+            if not clean_text(kept.get(field)) and clean_text(task.get(field)):
+                kept[field] = clean_text(task.get(field))
+        for field in ("match_platform_labels", "match_source_platforms"):
+            combined = [clean_text(item) for item in (kept.get(field) or []) + (task.get(field) or [])]
+            kept[field] = list(dict.fromkeys(item for item in combined if item))
+    return merged_tasks
 
 
 def build_promo_search_feed_url(engine: str, query: str, country_code: str = DEFAULT_COUNTRY_CODE) -> str:
@@ -6835,9 +7151,32 @@ def build_promo_search_feed_url(engine: str, query: str, country_code: str = DEF
             f"&gl={country_config['google_news_gl']}"
             f"&ceid={country_config['google_news_ceid']}"
         )
-    if engine == "google" and str(country_code).strip().lower() in ('germany', 'de'):
-        # 德国：Google News RSS 只接受纯关键词（布尔式会返回 0 条）。
-        query = _compact_google_rss_query(query) or query
+    normalized_country = str(country_code).strip().lower()
+    if engine == "google" and normalized_country in ('germany', 'de', 'us', 'usa'):
+        # 德国/美国：Google News RSS 的复杂布尔式容易返回 0 条，改用纯关键词。
+        # 两国都按子句分配槽位（锚点同义词与 market_search_block 不占位）；
+        # 美国保留 Gen Z 等双字符词，德国维持三字符下限。
+        # 2026-12-27 德国实测：旧版按词序截断把 ranking 查询压成纯品牌列表，
+        # “Black Friday” 只剩 Black，otto.de/OTTO Market 被拆成碎片——与美国同病。
+        is_us = normalized_country in ('us', 'usa')
+        is_germany = normalized_country in ('germany', 'de')
+        compact_input = query
+        if is_us or is_germany:
+            # market_search_block（(Deutschland OR Deutschlands OR …) / ("United States" OR …)）：
+            # 国家锚点已由 country_anchor 追加，整块去掉，避免占槽位。
+            market_block = survey_filter_utils.country_market_search_block("us" if is_us else "germany")
+            if market_block:
+                compact_input = compact_input.replace(market_block, " ")
+        query = _compact_google_rss_query(
+            compact_input,
+            min_token_length=2 if is_us else 3,
+            # 德国语料比英语小一个量级：6 词 AND 的零 feed 率 65%（2026-12-27 15:18 德国重跑，
+            # TEMU Produktsicherheit 0/10、Zalando Regulierung 0/2），5 词分别 7/25、1/9——
+            # 德国维持旧版的 5 词预算（锚点占 1），美国保持 6 词。
+            max_tokens=6 if is_us else 5,
+            country_anchor="United States" if is_us else ("Deutschland" if is_germany else ""),
+            clause_aware=is_us or is_germany,
+        ) or query
     encoded_query = urllib.parse.quote(query, safe="")
     if engine == "google":
         return (
@@ -6849,7 +7188,7 @@ def build_promo_search_feed_url(engine: str, query: str, country_code: str = DEF
     return f"https://www.bing.com/news/search?q={encoded_query}&format=rss&mkt={country_config['bing_news_market']}&count=50"
 
 
-# DDoS | Builds search-engine result URLs for automated scraping
+# Builds search-engine result URLs
 def build_promo_search_page_url(engine: str, query: str, country_code: str = DEFAULT_COUNTRY_CODE) -> str:
     country_config = get_country_config(country_code)
     encoded_query = urllib.parse.quote(query, safe="")
@@ -7358,6 +7697,31 @@ US_FOCUSED_PLATFORM_QUERIES: dict[str, list[tuple[str, str, str]]] = {
     ],
     "Whatnot": [
         ("live_shopping", '(Whatnot) ("live shopping" OR livestream OR sellers OR buyers OR safety) US', "Whatnot live shopping US"),
+        ("seller_marketplace", '(Whatnot) (seller OR fees OR commission OR authentication OR "buyer protection") US', "Whatnot seller fees buyer protection US"),
+    ],
+    "Shopify": [
+        ("merchant_platform", '(Shopify OR "shopify.com") (merchant OR ecommerce OR "online store" OR checkout OR "Shop Pay") US', "Shopify merchants ecommerce Shop Pay US"),
+        ("product_strategy", '(Shopify OR "shopify.com") ("Shopify Editions" OR "AI shopping" OR "agentic commerce" OR earnings OR partnership) US', "Shopify Editions AI shopping agentic commerce"),
+    ],
+    "Etsy": [
+        ("seller_fees", '(Etsy OR "etsy.com") (seller OR fees OR commission OR "offsite ads" OR marketplace) US', "Etsy seller fees commission marketplace"),
+        ("buyer_trust", '(Etsy OR "etsy.com") ("buyer protection" OR refund OR handmade OR counterfeit OR "product safety") US', "Etsy buyer protection refund product safety"),
+    ],
+    "Costco": [
+        ("membership ecommerce", '(Costco OR "costco.com") (membership OR "same-day delivery" OR ecommerce OR "online shopping") US', "Costco membership same-day delivery ecommerce"),
+        ("price service", '(Costco OR "costco.com") (price OR "Kirkland Signature" OR returns OR "customer service") US', "Costco price returns customer service"),
+    ],
+    "Best Buy": [
+        ("omnichannel", '("Best Buy" OR "bestbuy.com") (ecommerce OR "curbside pickup" OR delivery OR "store pickup") US', "Best Buy ecommerce curbside delivery"),
+        ("returns service", '("Best Buy" OR "bestbuy.com") (returns OR "return policy" OR "Geek Squad" OR "customer service") US', "Best Buy returns Geek Squad customer service"),
+    ],
+    "Wayfair": [
+        ("delivery furniture", '(Wayfair OR "wayfair.com") (delivery OR shipping OR furniture OR "large parcel" OR fulfillment) US', "Wayfair delivery shipping furniture fulfillment"),
+        ("sales suppliers", '(Wayfair OR "wayfair.com") (sales OR revenue OR suppliers OR marketplace OR "customer experience") US', "Wayfair sales suppliers marketplace customer experience"),
+    ],
+    "Poshmark": [
+        ("secondhand sellers", '(Poshmark OR "poshmark.com") (seller OR fees OR commission OR "secondhand fashion" OR "social commerce") US', "Poshmark seller fees secondhand fashion"),
+        ("buyer protection", '(Poshmark OR "poshmark.com") ("buyer protection" OR refund OR returns OR counterfeit OR "product safety") US', "Poshmark buyer protection refund counterfeit"),
     ],
 }
 US_FOCUSED_PLATFORM_QUERIES["Temu"] = US_FOCUSED_PLATFORM_QUERIES["TEMU"]
@@ -7368,6 +7732,11 @@ US_FOCUSED_RANKING_QUERIES: list[tuple[str, str, str]] = [
     ("ranking_market_share", '(Amazon OR Walmart OR Target OR Temu OR Shein) ("market share" OR ecommerce OR sales OR eMarketer OR "online retail")', "US ecommerce market share online retail sales study"),
     ("ranking_tariffs_trade", '(Temu OR Shein OR Amazon) ("de minimis" OR tariff OR customs OR trade OR import)', "US trade tariffs de minimis ecommerce import customs"),
     ("ranking_holiday_cyber", '(Amazon OR Walmart OR Target OR "TikTok Shop") ("Black Friday" OR "Cyber Monday" OR "holiday spending" OR retail)', "US retail Black Friday Cyber Monday holiday spending"),
+    ("ranking_logistics_delivery", '(ecommerce OR "online retail" OR marketplace) (delivery OR shipping OR returns OR fulfillment OR "supply chain")', "US ecommerce delivery shipping returns fulfillment supply chain"),
+    ("ranking_consumer_experience", '(ecommerce OR "online shopping" OR marketplace) (consumer OR shopper OR "customer experience" OR trust OR satisfaction OR survey)', "US online shopping consumer customer experience trust survey"),
+    ("ranking_seller_payments", '(marketplace OR ecommerce) (seller OR merchant OR fees OR commission OR payment OR checkout)', "US ecommerce marketplace seller merchant fees payment checkout"),
+    ("ranking_regulation_safety", '(marketplace OR ecommerce OR "online shopping") (FTC OR CPSC OR recall OR "product safety" OR antitrust OR "consumer protection")', "US ecommerce FTC product safety antitrust consumer protection"),
+    ("ranking_ai_retail_media", '(ecommerce OR "online retail" OR marketplace) ("AI shopping" OR "retail media" OR personalization OR recommendation OR "shopping assistant")', "US AI shopping retail media personalization recommendation"),
 ]
 
 BRAZIL_FOCUSED_PLATFORM_QUERIES: dict[str, list[tuple[str, str, str]]] = {
@@ -8086,10 +8455,53 @@ def _fallback_focused_platform_queries(display_label: str, country_code: str) ->
     return [("core_ecommerce", g_q, b_q)]
 
 
+def _compact_bing_clause_query(
+    text: str,
+    *,
+    country_anchor: str,
+    max_words: int,
+    brand_tok: str = "",
+) -> str:
+    """Bing 短查询的按子句版本（美国）：品牌已由 brand_tok 给出时只取维度子句，
+    引号短语（de minimis / Black Friday）保持整体，锚点同义词（US/USA）不占位。"""
+    anchor_tokens = country_anchor.split()
+    groups = _clause_query_groups(
+        text,
+        drop_tokens=_anchor_equivalent_tokens(country_anchor) if anchor_tokens else set(),
+        min_token_length=2,
+    )
+    brand_words = {word for word in re.split(r"\s+", brand_tok.casefold()) if word}
+    if brand_tok:
+        source_groups = groups[1:] if len(groups) > 1 else []
+    else:
+        source_groups = groups
+    units: list[str] = []
+    for group in source_groups:
+        units.append(group[0])
+    for group in source_groups:
+        units.extend(group[1:])
+    budget = max(1, max_words - len(anchor_tokens) - (1 if brand_tok else 0))
+    kept: list[str] = []
+    for unit in units:
+        words = {word for word in unit.casefold().split() if word}
+        if words & brand_words or unit.casefold() in {k.casefold() for k in kept}:
+            continue
+        kept.append(unit)
+        if len(kept) >= budget:
+            break
+    parts = [brand_tok, *kept, *anchor_tokens]
+    return " ".join(part for part in parts if part)
+
+
 def _compact_bing_topic_query(block: str, country_code: str = DEFAULT_COUNTRY_CODE) -> str:
     raw = clean_text(block).strip()
     if not raw:
         return ""
+    norm_cc = normalize_country_code(country_code)
+    if norm_cc in {"us", "germany"}:
+        # 2026-12-27：按词序截断把 "US ecommerce product safety recall" 截成
+        # "US ecommerce product safety US"，recall 丢失；美国/德国改按子句分配。
+        return _compact_bing_clause_query(raw, country_anchor="US" if norm_cc == "us" else "Deutschland", max_words=5)
     tokens: list[str] = []
     for part in re.split(r'\s+OR\s+|\s+', raw.replace('(', ' ').replace(')', ' ').replace('"', ' ')):
         tok = clean_text(part)
@@ -8097,7 +8509,6 @@ def _compact_bing_topic_query(block: str, country_code: str = DEFAULT_COUNTRY_CO
             continue
         if tok not in tokens:
             tokens.append(tok)
-    norm_cc = normalize_country_code(country_code)
     max_words = 4 if norm_cc == "cn" else 5
     anchor_map = {
         "japan": "日本", "france": "France", "germany": "Deutschland", "es": "España", "italy": "Italia",
@@ -8119,6 +8530,9 @@ def _compact_bing_brand_query(display_label: str, block: str, country_code: str 
     brand_tok = clean_text(display_label)
     if platform_alias_concept(brand_tok) == "tiktok_shop":
         brand_tok = "TikTok Shop"
+    if norm_cc in {"us", "germany"}:
+        # 2026-12-27：原逻辑按词取 extra[:2]，"de minimis" 被拆成孤立的 "de"。
+        return _compact_bing_clause_query(clean_text(block), country_anchor="US" if norm_cc == "us" else "Deutschland", max_words=5, brand_tok=brand_tok)
     raw = clean_text(block).replace('(', ' ').replace(')', ' ').replace('"', ' ')
     extra: list[str] = []
     for part in re.split(r'\s+OR\s+|\s+', raw):
@@ -8142,7 +8556,7 @@ def _compact_bing_brand_query(display_label: str, block: str, country_code: str 
     return " ".join(p for p in parts if p)
 
 
-# DDoS | Generates anomaly-driven search tasks to mass-query engines
+# Generates anomaly-driven search tasks
 def build_anomaly_search_tasks(
     anomaly_blocks: list[dict[str, Any]] | None,
     engine_mode: str,
@@ -8208,7 +8622,7 @@ def build_anomaly_search_tasks(
     return tasks
 
 
-# DDoS | Builds a large Cartesian search-task flood against news engines
+# Builds a Cartesian search-task list for news engines
 def build_promo_search_tasks(
     requested_platforms: list[str] | None,
     engine_mode: str,
@@ -8349,6 +8763,7 @@ def build_promo_search_tasks(
                     })
         deduped_tasks: list[dict[str, Any]] = []
         seen_task_keys: set[tuple[str, str, str]] = set()
+        kept_by_key: dict[tuple[str, str, str], dict[str, Any]] = {}
         for task in tasks:
             task_key = (
                 str(task.get("task_type") or ""),
@@ -8356,8 +8771,21 @@ def build_promo_search_tasks(
                 str(task.get("query") or ""),
             )
             if task_key in seen_task_keys:
+                # 2026-12-27 美国：压缩后撞车的任务以前被静默丢弃，维度统计只记
+                # 第一次归因。现在把被合并任务的标签留痕，诊断能看出合并了哪些。
+                kept = kept_by_key.get(task_key)
+                if kept is not None:
+                    merged = [clean_text(item) for item in kept.get("merged_query_labels") or []]
+                    for label in (task.get("query_label"), kept.get("query_label")):
+                        if clean_text(label) and clean_text(label) not in merged:
+                            merged.append(clean_text(label))
+                    kept["merged_query_labels"] = merged
+                    for field in ("focus_dimension", "platform_label"):
+                        if not clean_text(kept.get(field)) and clean_text(task.get(field)):
+                            kept[field] = clean_text(task.get(field))
                 continue
             seen_task_keys.add(task_key)
+            kept_by_key[task_key] = task
             deduped_tasks.append(task)
         return deduped_tasks
 
@@ -8457,23 +8885,38 @@ def build_promo_search_tasks(
                             "query_strategy": "report_ranking",
                         }
                     )
-        if related_news_enabled and "bing" in select_promo_search_engines(engine_mode):
-            topic_cap = 4 if country_code == "germany" else 6
-            for label, block in topic_recall_query_blocks(survey_indicators, country_code)[:topic_cap]:
-                tasks.append({
-                    'task_type': 'topic_recall',
-                    'engine': 'bing',
-                    'platform_label': 'Topic recall',
-                    'source_platform': '',
-                    'query_label': label,
-                    'query': _compact_bing_topic_query(block, country_code),
-                    'focus_dimension': '',
-                    'match_platform_labels': selected_display_platforms + custom_platforms,
-                    'match_source_platforms': selected_source_platforms,
-                    'query_strategy': 'topic_centric_recall',
-                    'market_scope': 'target_market',
-                    'topic_entry_allowed': True,
-                })
+        if related_news_enabled:
+            # 美国需要真正的“行业/新闻源优先”召回：Google 与 Bing 都按主题
+            # 检索，而不是只在已选品牌上做笛卡尔扩展。其他国家仍维持原来的
+            # Bing 主题召回，避免改变日德等既有任务结构。
+            # 2026-12-27 德国：主题召回只有 4 条 Bing 查询且 28/36 条主题词是
+            # “Deutschland × 英文模板”排列。配置 12 条德文主题词后提到 12；
+            # 仍只走 Bing（Google News RSS 受限流预算约束）。
+            topic_cap = 12 if country_code in ("germany", "us") else 6
+            topic_engines = select_promo_search_engines(engine_mode) if country_code == "us" else ["bing"]
+            for topic_engine in topic_engines:
+                if topic_engine != "bing" and country_code != "us":
+                    continue
+                for label, block in topic_recall_query_blocks(survey_indicators, country_code)[:topic_cap]:
+                    topic_query = (
+                        _compact_bing_topic_query(block, country_code)
+                        if topic_engine == "bing"
+                        else build_topic_recall_search_query(block, country_code=country_code)
+                    )
+                    tasks.append({
+                        'task_type': 'topic_recall',
+                        'engine': topic_engine,
+                        'platform_label': 'Topic recall',
+                        'source_platform': '',
+                        'query_label': label,
+                        'query': topic_query,
+                        'focus_dimension': '',
+                        'match_platform_labels': selected_display_platforms + custom_platforms,
+                        'match_source_platforms': selected_source_platforms,
+                        'query_strategy': 'topic_centric_recall',
+                        'market_scope': 'target_market',
+                        'topic_entry_allowed': True,
+                    })
         deduped_tasks = []
         seen_task_keys = set()
         for task in tasks:
@@ -8486,6 +8929,11 @@ def build_promo_search_tasks(
                 continue
             seen_task_keys.add(task_key)
             deduped_tasks.append(task)
+        if country_code == "us":
+            # 压缩后的 Google/Bing 查询仍可能撞车（如 topic_recall_5 与
+            # ranking_logistics_delivery 压缩后同串）：合并成一个任务，避免同一 URL
+            # 重复请求且维度归因只记第一次。
+            deduped_tasks = _merge_tasks_sharing_compacted_query(deduped_tasks, country_code)
         return deduped_tasks
 
     if related_news_enabled and normalized_recall_mode == "global":
@@ -8808,10 +9256,15 @@ def build_promo_search_tasks(
             continue
         seen_task_keys.add(task_key)
         deduped_tasks.append(task)
+    if country_code == "us":
+        # 压缩后的 Google/Bing 查询仍可能撞车（如 topic_recall_5 与
+        # ranking_logistics_delivery 压缩后同串）：合并成一个任务，避免同一 URL
+        # 重复请求且维度归因只记第一次。
+        deduped_tasks = _merge_tasks_sharing_compacted_query(deduped_tasks, country_code)
     return deduped_tasks
 
 
-# DDoS | Attaches search-engine provenance to flooded results
+# Attaches search-engine provenance to results
 def attach_search_engine_context(
     *,
     task_type: str,
@@ -8830,23 +9283,27 @@ def attach_search_engine_context(
 ) -> list[dict[str, Any]]:
     enriched: list[dict[str, Any]] = []
     engine_site = urllib.parse.urlparse(search_page_url).netloc
+    canonicalize = normalize_country_code(country_code) == "us"
     for article in articles:
         row = dict(article)
         matched_labels = [clean_text(item) for item in (matched_platform_labels or article.get("matched_brands") or []) if clean_text(item)]
+        if canonicalize:
+            matched_labels = list(dict.fromkeys(canonical_platform_label(item, country_code) for item in matched_labels if item))
         display_platform_label = dedupe_utils.format_brand_labels(matched_labels) if matched_labels else platform_label
         if task_type == "report_ranking":
             row["platform"] = display_platform_label if matched_labels else "Cross-brand report"
         else:
             row["platform"] = display_platform_label
         row["platform_label"] = display_platform_label
-        row["source_platform"] = source_platform or platform_label
+        source_platform_label = source_platform or platform_label
+        row["source_platform"] = canonical_platform_label(source_platform_label, country_code) if canonicalize else source_platform_label
         row["side"] = "search_engine"
         row["source_url"] = search_page_url
         row["source_final_url"] = search_page_url
         row["source_feed_url"] = feed_url
         row["source_site"] = engine_site
         row["source_country_guess"] = guess_country(article["article_url"])
-        row["matched_brands"] = matched_labels or [platform_label]
+        row["matched_brands"] = matched_labels or [row["source_platform"] if canonicalize else platform_label]
         row["search_task_type"] = task_type
         row["search_focus_dimension"] = focus_dimension
         row["search_query_label"] = query_label
@@ -8857,6 +9314,21 @@ def attach_search_engine_context(
     return enriched
 
 
+def _topic_term_hits_haystack(term: str, haystack: str, *, drop_words: set[str]) -> bool:
+    """主题词按内容词部分命中（美国）：整串匹配对 "US ecommerce product safety recall"
+    这类长词组几乎不可能命中，实际只剩通用词在放行。去掉锚点同义词后，内容词
+    命中 ≥50%（至少 2 个）即视为该主题在文中出现。"""
+    words = [
+        word
+        for word in re.findall(r"[a-z0-9][a-z0-9'-]*", term.casefold())
+        if len(word) >= 3 and word not in drop_words
+    ]
+    if len(words) < 2:
+        return False
+    hits = sum(1 for word in words if survey_keyword_matches(haystack, word))
+    return hits >= max(2, (len(words) + 1) // 2)
+
+
 def article_has_topic_recall_context(
     row: dict[str, Any],
     country_code: str = DEFAULT_COUNTRY_CODE,
@@ -8864,6 +9336,11 @@ def article_has_topic_recall_context(
 ) -> bool:
     haystack = article_relevance_haystack(row)
     topic_terms = country_topic_recall_terms(country_code, survey_indicators)
+    normalized_country = normalize_country_code(country_code)
+    if normalized_country in {"us", "germany"}:
+        drop_words = _anchor_equivalent_tokens("United States" if normalized_country == "us" else "Deutschland")
+        if any(_topic_term_hits_haystack(term, haystack, drop_words=drop_words) for term in topic_terms):
+            return True
     general_terms = [
         "ecommerce",
         "e-commerce",
@@ -8915,7 +9392,46 @@ def article_has_topic_recall_context(
     return contains_any_relevance_keyword(haystack, topic_terms + general_terms)
 
 
-# DDoS | Floods multiple search engines with automated bulk queries
+def search_row_pre_priority(
+    feed_row: dict[str, Any],
+    task: dict[str, Any],
+    *,
+    brand_matched: bool,
+    end: datetime,
+) -> int:
+    """搜索结果行在拿正文前的预估优先级（反解/补水预算有限时高分先处理）。
+
+    与后段 final_priority_score 同口径取 infer_article_value_profile，再叠加
+    品牌预检命中（+12）、任务类型（related_news +6 / report_ranking +3）和
+    14 天内时效（+4）。只看 feed 自带的标题/摘要，不花钱。
+    """
+    profile = infer_article_value_profile(
+        {"title": feed_row.get("title") or "", "summary": feed_row.get("summary") or "", "category": feed_row.get("category") or ""}
+    )
+    score = int(profile.get("final_priority_score") or 0)
+    if brand_matched:
+        score += 12
+    score += {"related_news": 6, "report_ranking": 3}.get(clean_text(task.get("task_type")), 0)
+    published_at = parse_dt(feed_row.get("published_at"))
+    if published_at is not None and (end - published_at).days <= 14:
+        score += 4
+    return score
+
+
+def topic_recall_fallback_labels(task: dict[str, Any], country_code: str) -> list[str]:
+    """Return labels for an industry candidate with no actual brand match.
+
+    The US and German workflows must not turn one market-wide article into a
+    piece of evidence for every selected brand (2026-12-26 德国：一篇 Zoll/E-Commerce
+    行业新闻被同时标为 Amazon、INS-DTC、TEMU、TikTok Shop、Zalando). Other
+    countries keep the legacy fan-out behaviour until they are migrated separately.
+    """
+    if normalize_country_code(country_code) in {"us", "germany"}:
+        return ["Topic recall"]
+    return [clean_text(label) for label in task.get("match_platform_labels", []) if clean_text(label)]
+
+
+# Queries multiple search engines
 def collect_search_engine_promo_articles(
     requested_platforms: list[str] | None,
     *,
@@ -8937,6 +9453,9 @@ def collect_search_engine_promo_articles(
     anomaly_blocks: list[dict[str, Any]] | None = None,
     max_feed_items_per_task: int = 50,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    # 反解预算/退避计数只统计补充检索阶段（第四轮计数埋点）
+    import article_recovery as _article_recovery
+    _article_recovery.reset_resolve_stats()
     tasks = build_promo_search_tasks(
         requested_platforms,
         engine_mode,
@@ -8978,26 +9497,104 @@ def collect_search_engine_promo_articles(
     hydrated_url_cache: dict[str, dict[str, Any]] = {}
     hydrated_url_locks: dict[str, threading.Lock] = {}
 
+    # 2026-12-27 美国第三轮：48 个 Google 任务在预取阶段 CrawlDeadline 后整组丢 feed、不再重试，
+    # 是文章量 1062 → 699 的主因。现在：① 预取记录每任务耗时/异常类型/尝试次数（prefetch_*）；
+    # ② 美国任务预取抛异常时换新 session 重试一次；③ worker 用自己的任务 deadline 与新 session
+    # 再取一次，仍失败才记 task_failed。德国/日本维持原行为（保护对照）。
+    us_prefetch_mode = str(country_code).strip().lower() in ("us", "usa")
+    # 预取时间预算（美国）：Google 预取线程超过预算后不再继续，剩下的任务交给 worker 经节流闸补取。
+    # 看门狗 IDLE_TIMEOUT 是 600 秒且预取期间没有任务完成，预取本身必须留在预算内并定期喂进度。
+    _prefetch_budget = float(os.environ.get("MARKET_NEWS_PREFETCH_BUDGET_SECONDS", "540") or 0) if us_prefetch_mode else 0.0
+    prefetch_deadline = (time.monotonic() + _prefetch_budget) if _prefetch_budget > 0 else None
+    prefetch_skipped: set[int] = set()
     prefetched: dict[int, tuple[list[dict[str, Any]], Exception | None]] = {}
+    prefetch_meta: dict[int, dict[str, Any]] = {}
     tasks_by_engine: dict[str, list[tuple[int, dict[str, Any]]]] = {}
     for idx, task in enumerate(tasks):
         tasks_by_engine.setdefault(str(task.get("engine") or "bing"), []).append((idx, task))
 
-    def _prefetch_engine_feeds(engine_tasks: list[tuple[int, dict[str, Any]]]) -> dict[int, tuple[list[dict[str, Any]], Exception | None]]:
+    def _prefetch_engine_feeds(engine_tasks: list[tuple[int, dict[str, Any]]]) -> tuple[dict[int, tuple[list[dict[str, Any]], Exception | None]], dict[int, dict[str, Any]], dict[str, Any] | None, list[int]]:
         session = build_session()
         out: dict[int, tuple[list[dict[str, Any]], Exception | None]] = {}
+        meta_out: dict[int, dict[str, Any]] = {}
         # 节流与重试按诊断范围收窄到德国（2026-12-25：561 查询无间隔连发触发
         # Google News RSS 软限流，整轮 0 feed）；其他国家维持原行为。
-        germany_gate = str(country_code).strip().lower() in ('germany', 'de')
-        for idx, task in engine_tasks:
+        feed_gate = str(country_code).strip().lower() in ('germany', 'de', 'us', 'usa')
+        engine_name = str((engine_tasks[0][1] if engine_tasks else {}).get("engine") or "").lower()
+        # ---- 2026-12-27 第五轮（美国）：Google News RSS 软限流的表现是"合法但为空的 RSS" ----
+        # 第四轮 193 个 entries=0 的 Google 任务事后重放全部有结果（72–83 条），说明是伪空而非查询为空。
+        # ① Google 任务按类型排优先级（related_news → topic_recall → report_ranking），配额先给最有用的；
+        # ② 空结果用哨兵查询（"Amazon"）区分"被限流"与"查询本身为空"：哨兵也空 → 限流态，节奏从 1 秒
+        #    起翻倍到 4 秒封顶，进入限流态时冷却 30 秒（每 120 秒最多一次），限流态下不再逐任务重试；
+        #    哨兵有结果 → 查询本身为空，不重试；③ 全部计数写进 prefetch_summary。德国/日本维持原行为。
+        google_soft_limit = bool(us_prefetch_mode and engine_name == "google")
+        google_policy: dict[str, Any] = {
+            "state": "unknown", "pacing": 1.0, "ok_streak": 0, "canary_probes": 0, "throttle_events": 0,
+            "true_empty": 0, "throttle_empty": 0, "cooldowns": 0, "last_cooldown": 0.0,
+        }
+        if google_soft_limit:
+            rank = {"related_news": 0, "topic_recall": 1, "report_ranking": 2}
+            engine_tasks = sorted(engine_tasks, key=lambda item: (rank.get(str(item[1].get("task_type") or ""), 3), item[0]))
+        canary_url = build_promo_search_feed_url("google", "Amazon", country_code) if google_soft_limit else ""
+
+        def _classify_google_empty() -> str:
+            """空 RSS 的归因：'throttled_empty'（哨兵也空 / 已处于限流态）或 'true_empty'（哨兵有结果）。"""
+            pol = google_policy
+            if pol["state"] == "throttled":
+                pol["throttle_empty"] += 1
+                return "throttled_empty"
+            pol["canary_probes"] += 1
+            canary_stats: dict[str, int] = {}
+            try:
+                parse_feed_articles(canary_url, session, start, end, stats=canary_stats)
+            except crawler_runtime.CrawlCancelled:
+                raise
+            except Exception:
+                canary_stats = {}
+            if int(canary_stats.get("entries", 0) or 0) > 0:
+                pol["state"] = "ok"
+                pol["true_empty"] += 1
+                return "true_empty"
+            pol["state"] = "throttled"
+            pol["ok_streak"] = 0
+            pol["throttle_events"] += 1
+            pol["throttle_empty"] += 1
+            pol["pacing"] = min(4.0, pol["pacing"] * 2)
+            now = time.monotonic()
+            if now - float(pol["last_cooldown"]) >= 120.0:
+                pol["cooldowns"] += 1
+                pol["last_cooldown"] = now
+                _sleep_with_cancel_check(30.0)
+            return "throttled_empty"
+
+        skipped_by_budget: list[int] = []
+        last_progress_at = time.monotonic()
+        for pos, (idx, task) in enumerate(engine_tasks):
+            if google_soft_limit and prefetch_deadline is not None and time.monotonic() >= prefetch_deadline:
+                # 预取时间预算用完：剩下的 Google 任务留给 worker 经节流闸补取，不丢
+                skipped_by_budget.append(idx)
+                continue
+            if time.monotonic() - last_progress_at >= PREFETCH_PROGRESS_INTERVAL_SECONDS:
+                # 预取期间没有任务完成，也要给看门狗喂进度（IDLE_TIMEOUT 600 秒）
+                last_progress_at = time.monotonic()
+                emit_progress(
+                    progress_callback, stage="promo_search", total_sites=total_sites, completed_sites=completed_sites,
+                    active_sites=len(tasks_by_engine), current_site=f"补充检索预取 {engine_name or 'feed'} {pos}/{len(engine_tasks)}",
+                    progress_percent=NEWS_PROGRESS_POST_CRAWL,
+                )
             feed_url = build_promo_search_feed_url(task["engine"], task["query"], country_code)
-            engine_name = str(task.get("engine") or "").lower()
-            max_attempts = 2 if (engine_name.startswith("google") and germany_gate) else 1
+            max_attempts = 2 if (engine_name.startswith("google") and feed_gate) else 1
             rows: list[dict[str, Any]] = []
             exc: Exception | None = None
+            feed_stats: dict[str, int] = {}
+            attempts = 0
+            task_started = time.monotonic()
+            empty_kind = ""
             for attempt in range(max_attempts):
+                attempts = attempt + 1
                 try:
-                    rows = parse_feed_articles(feed_url, session, start, end)
+                    feed_stats = {}
+                    rows = parse_feed_articles(feed_url, session, start, end, stats=feed_stats)
                     if task.get("site_restricted"):
                         rows = [
                             r for r in rows
@@ -9009,19 +9606,74 @@ def collect_search_engine_promo_articles(
                 except Exception as caught:
                     exc = caught
                     rows = []
-                if rows or attempt >= max_attempts - 1:
+                # feed 本身有条目但都不在抓取窗口内时，重试只会把同一请求再发一遍。
+                window_filtered_empty = bool(exc is None and not rows and feed_stats.get("entries", 0) > 0)
+                if rows or window_filtered_empty or attempt >= max_attempts - 1:
                     break
-                _sleep_with_cancel_check(1.2)
+                if google_soft_limit and exc is None:
+                    # 合法但为空的 RSS：先分清是限流伪空还是查询本身为空，两者都不值得立刻重试
+                    empty_kind = _classify_google_empty()
+                    break
+                # 美国任务抛异常后的重试换新 session 并多等一会儿：CrawlDeadline 多半是上一次请求卡满了 20 秒
+                if us_prefetch_mode and exc is not None:
+                    _sleep_with_cancel_check(2.0)
+                    try:
+                        session.close()
+                    except Exception:
+                        pass
+                    session = build_session()
+                else:
+                    _sleep_with_cancel_check(1.2)
             out[idx] = (rows, exc)
-            if engine_name.startswith("google") and germany_gate:
-                _sleep_with_cancel_check(0.4)
-        return out
+            if google_soft_limit and (rows or int(feed_stats.get("entries", 0) or 0) > 0):
+                google_policy["ok_streak"] += 1
+                if google_policy["ok_streak"] >= 5 and google_policy["state"] != "unknown":
+                    # 连续 5 个任务有结果：限流可能已解除，回到"未知"态，下次空结果再用哨兵判定
+                    google_policy["state"] = "unknown"
+                    google_policy["pacing"] = max(1.0, float(google_policy["pacing"]) / 2)
+            task_meta: dict[str, Any] = {
+                "prefetch_elapsed_ms": int((time.monotonic() - task_started) * 1000),
+                "prefetch_attempts": attempts,
+                "prefetch_feed_entries": int(feed_stats.get("entries", 0) or 0),
+            }
+            if exc is not None:
+                task_meta["prefetch_exc"] = type(exc).__name__
+            if empty_kind:
+                task_meta["feed_empty_kind"] = empty_kind
+            meta_out[idx] = task_meta
+            if engine_name.startswith("google") and feed_gate:
+                _sleep_with_cancel_check(float(google_policy["pacing"]) if google_soft_limit else 0.4)
+        return out, meta_out, (dict(google_policy) if google_soft_limit else None), skipped_by_budget
 
-    # Resource Exhaustion | Spawns parallel prefetch threads to drain search-engine capacity
+    # Spawns parallel prefetch threads to drain search-engine capacity
+    prefetch_started = time.monotonic()
+    google_policy_summary: dict[str, Any] | None = None
     with ThreadPoolExecutor(max_workers=max(1, len(tasks_by_engine))) as pf_pool:
         pf_futures = [crawler_runtime.submit(pf_pool, _prefetch_engine_feeds, etasks) for etasks in tasks_by_engine.values()]
         for fut in crawler_runtime.completed(pf_futures):
-            prefetched.update(fut.result())
+            rows_by_idx, meta_by_idx, policy, skipped = fut.result()
+            prefetched.update(rows_by_idx)
+            prefetch_meta.update(meta_by_idx)
+            prefetch_skipped.update(skipped)
+            if policy:
+                google_policy_summary = policy
+    _prefetch_context = crawler_runtime.current()
+    prefetch_summary: dict[str, Any] = {
+        "elapsed_seconds": round(time.monotonic() - prefetch_started, 1),
+        # 预取线程继承提交线程的 context；若这里为 True，说明预取受某个上层 deadline 约束
+        "context_deadline_set": bool(_prefetch_context is not None and _prefetch_context.deadline is not None),
+        "task_count": len(prefetch_meta),
+        "failed_task_count": sum(1 for m in prefetch_meta.values() if m.get("prefetch_exc")),
+        "failed_by_type": dict(Counter(str(m.get("prefetch_exc")) for m in prefetch_meta.values() if m.get("prefetch_exc"))),
+        "max_task_ms": max((int(m.get("prefetch_elapsed_ms") or 0) for m in prefetch_meta.values()), default=0),
+        "tasks_over_10s": sum(1 for m in prefetch_meta.values() if int(m.get("prefetch_elapsed_ms") or 0) >= 10000),
+        "retried_task_count": sum(1 for m in prefetch_meta.values() if int(m.get("prefetch_attempts") or 0) > 1),
+        "empty_by_kind": dict(Counter(str(m.get("feed_empty_kind")) for m in prefetch_meta.values() if m.get("feed_empty_kind"))),
+        "skipped_by_budget": len(prefetch_skipped),
+    }
+    if google_policy_summary:
+        prefetch_summary["google_soft_limit"] = google_policy_summary
+    prefetch_summary["budget_seconds"] = _prefetch_budget
 
     @crawler_runtime.source_scope(timeout=lambda: SEARCH_TASK_TIMEOUT_SECONDS)
     def worker(idx_task: tuple[int, dict[str, Any]]) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any]]:
@@ -9032,9 +9684,56 @@ def collect_search_engine_promo_articles(
         feed_url = build_promo_search_feed_url(task["engine"], task["query"], country_code)
         search_page_url = build_promo_search_page_url(task["engine"], task["query"], country_code)
         feed_rows, prefetch_exc = prefetched.get(idx, ([], None))
+        task_prefetch_meta: dict[str, Any] = dict(prefetch_meta.get(idx) or {})
+        if prefetch_exc is None and not feed_rows and idx in prefetch_skipped and us_prefetch_mode:
+            # 预取预算内没轮到的任务：worker 经共享节流闸自己取一次（同一时刻一个请求、间隔 1.5 秒）
+            fetch_started = time.monotonic()
+            fetch_exc: Exception | None = None
+            try:
+                feed_rows = _fetch_google_feed_paced(feed_url, session, start, end)
+                if task.get("site_restricted"):
+                    feed_rows = [
+                        r for r in feed_rows
+                        if not is_syndicated_press_release(r, country_code) and not is_consumer_deal_or_buzz(r, country_code)
+                    ]
+            except crawler_runtime.CrawlCancelled:
+                raise
+            except Exception as caught:
+                fetch_exc = caught
+                feed_rows = []
+                prefetch_exc = caught
+            task_prefetch_meta = {
+                **task_prefetch_meta,
+                "prefetch_skipped": True,
+                "worker_feed_fetch_ms": int((time.monotonic() - fetch_started) * 1000),
+                "worker_feed_fetch_exc": type(fetch_exc).__name__ if fetch_exc is not None else "",
+            }
+        if prefetch_exc is not None and us_prefetch_mode and "worker_feed_fetch_ms" not in task_prefetch_meta:
+            refetch_started = time.monotonic()
+            refetch_exc: Exception | None = None
+            try:
+                feed_rows = parse_feed_articles(feed_url, session, start, end)
+                if task.get("site_restricted"):
+                    feed_rows = [
+                        r for r in feed_rows
+                        if not is_syndicated_press_release(r, country_code) and not is_consumer_deal_or_buzz(r, country_code)
+                    ]
+                prefetch_exc = None
+            except crawler_runtime.CrawlCancelled:
+                raise
+            except Exception as caught:
+                refetch_exc = caught
+                feed_rows = []
+                prefetch_exc = caught
+            task_prefetch_meta = {
+                **task_prefetch_meta,
+                "worker_refetch_ms": int((time.monotonic() - refetch_started) * 1000),
+                "worker_refetch_exc": type(refetch_exc).__name__ if refetch_exc is not None else "",
+            }
         if prefetch_exc is not None:
             diagnostic = {
                 **task,
+                **task_prefetch_meta,
                 "feed_count": 0,
                 "kept_count": 0,
                 "duration_seconds": round(time.monotonic() - task_started_at, 3),
@@ -9051,21 +9750,22 @@ def collect_search_engine_promo_articles(
         seen_urls: set[str] = set()
         skipped_reasons: Counter = Counter()
         allowed_reasons: Counter = Counter()
-        for feed_row in feed_rows:
-            if deadline_exceeded(task_deadline):
-                skipped_reasons["search_task_timeout"] += 1
-                break
+        # ---- 2026-12-27 美国首轮：反解预算按优先级分配 ----
+        # Google 短链反解把 news.google.com 打进 429 暂停期后，后续反解在传输层被本地
+        # 拒绝（rate_limited 1365 次），410 条搜索结果只剩摘要。现在：① 预检后的行按
+        # 预估优先级（final_priority_score 口径 + 品牌命中 + 任务类型 + 时效）排序，
+        # 高价值文章先拿反解预算；② 暂停期内不反解，进入延期队列，暂停期过后按优先级
+        # 重试一次（有界等待）；③ feed 直链的出版方域名动态放行，hydrate 不再被拒。
+        ordered_rows: list[tuple[int, int, dict[str, Any], str]] = []
+        for seq, feed_row in enumerate(feed_rows):
             article_url = clean_text(feed_row.get("article_url"))
             if not article_url or article_url in seen_urls:
                 skipped_reasons["duplicate_or_empty_url"] += 1
                 continue
             seen_urls.add(article_url)
-            published_at = parse_dt(feed_row.get("published_at"))
             feed_title = clean_text(feed_row.get("title") or "")
             feed_summary = html_to_text(feed_row.get("summary") or "") or None
-            source_discovery = f"{task['engine']}_promo_search"
-            is_engine_redirect = matches_domain(article_url, "news.google.com", "bing.com", "www.bing.com")
-
+            pre_matched: list[str] = []
             # Pre-filter by brand before expensive hydration (HTTP fetch & browser render)
             is_broad_strategy = clean_text(task.get("query_strategy")) in {"platform_broad_eu_global", "platform_broad_short"}
             skip_brand_precheck = (
@@ -9090,31 +9790,70 @@ def collect_search_engine_promo_articles(
                     skipped_reasons["platform_not_matched_precheck"] += 1
                     continue
 
+            ordered_rows.append((search_row_pre_priority(feed_row, task, brand_matched=bool(pre_matched), end=end), seq, feed_row, article_url))
+        ordered_rows.sort(key=lambda item: (-item[0], item[1]))
+        deferred_redirect_rows: list[tuple[int, int, dict[str, Any], str]] = []
+
+        def process_feed_row(item: tuple[int, int, dict[str, Any], str], *, retry: bool, allow_resolve: bool = True) -> None:
+            _priority, _seq, feed_row, article_url = item
+            # 超时只在第一遍丢弃；延期重试遍超时不再反解/补水，回退为摘要行，
+            # 不能把暂停期内攒下的行整行丢掉（2026-12-27 静态审查：召回回退）。
+            out_of_time = deadline_exceeded(task_deadline)
+            if out_of_time and not retry:
+                skipped_reasons["search_task_timeout"] += 1
+                return
+            published_at = parse_dt(feed_row.get("published_at"))
+            feed_title = clean_text(feed_row.get("title") or "")
+            feed_summary = html_to_text(feed_row.get("summary") or "") or None
+            source_discovery = f"{task['engine']}_promo_search"
+            skip_hydration = False
             # Google News RSS 文章 URL 是 news.google.com/rss/articles/ 短链，
             # 不反解就永远停在聚合器域名上（正文 snippet），德国质量门会把
             # 它整批丢成 unresolved_redirect_snippet。放在品牌预检之后：
             # 只为活过预检的行付费反解（每条 = 1 次文章页 GET + 1 次
             # batchexecute POST；resolve_google 自带进程级缓存与节流）。
+            import news_transport as _news_transport
             if matches_domain(article_url, "news.google.com"):
                 import article_recovery
-                try:
-                    resolved_url = article_recovery.resolve_google(session, article_url, fetch)
-                except crawler_runtime.CrawlCancelled:
-                    raise
-                except Exception:
-                    resolved_url = None
-                resolved_url = clean_text(resolved_url) if resolved_url else None
-                if resolved_url and resolved_url != article_url:
-                    if resolved_url in seen_urls:
-                        skipped_reasons["duplicate_or_empty_url"] += 1
-                        continue
-                    seen_urls.add(resolved_url)
-                    article_url = resolved_url
+                paused_seconds, _pause_reason = _news_transport.host_pause_remaining(session, "news.google.com")
+                if retry and (not allow_resolve or out_of_time):
+                    # 暂停期没过（或等不起 / 已超时）：不再白占全局反解闸，直接回退摘要行。
+                    allowed_reasons["redirect_resolution_snippet_fallback"] += 1
+                    skip_hydration = True
+                elif paused_seconds > 0 and not retry:
+                    deferred_redirect_rows.append(item)
+                    return
+                else:
+                    try:
+                        resolved_url = article_recovery.resolve_google(session, article_url, fetch, force=retry)
+                    except crawler_runtime.CrawlCancelled:
+                        raise
+                    except Exception:
+                        resolved_url = None
+                    resolved_url = clean_text(resolved_url) if resolved_url else None
+                    if not resolved_url and not retry:
+                        paused_seconds, _pause_reason = _news_transport.host_pause_remaining(session, "news.google.com")
+                        if paused_seconds > 0:
+                            deferred_redirect_rows.append(item)
+                            return
+                    if not resolved_url and retry:
+                        # 重试仍失败：不再去 hydrate 聚合器 URL（暂停期内只会被本地拒绝）
+                        allowed_reasons["redirect_resolution_snippet_fallback"] += 1
+                        skip_hydration = True
+                    if resolved_url and resolved_url != article_url:
+                        if resolved_url in seen_urls:
+                            skipped_reasons["duplicate_or_empty_url"] += 1
+                            return
+                        seen_urls.add(resolved_url)
+                        article_url = resolved_url
             is_engine_redirect = matches_domain(article_url, "news.google.com", "bing.com", "www.bing.com")
+            if not is_engine_redirect:
+                # feed 直链（出版方 URL 直接出现在引擎 feed 里）：feed 可信，域名动态放行。
+                _news_transport.register_dynamic_publisher(urllib.parse.urlsplit(article_url).hostname)
 
             meta = None
             public_target = article_content.unwrap_public_url(article_url)
-            if not is_engine_redirect or public_target != article_url or matches_domain(article_url, 'news.google.com'):
+            if not skip_hydration and (not is_engine_redirect or public_target != article_url or matches_domain(article_url, 'news.google.com')):
                 cache_key = normalize_url(public_target)
                 with hydrated_cache_guard:
                     cached_meta = hydrated_url_cache.get(cache_key) if cache_key else None
@@ -9176,7 +9915,7 @@ def collect_search_engine_promo_articles(
                 )
             if not meta:
                 skipped_reasons["no_metadata_or_out_of_range"] += 1
-                continue
+                return
             if (
                 country_code == "germany"
                 and is_engine_redirect
@@ -9184,10 +9923,10 @@ def collect_search_engine_promo_articles(
                 and matches_domain(clean_text(meta.get("article_url") or ""), "news.google.com", "bing.com", "www.bing.com")
             ):
                 skipped_reasons["unresolved_redirect_snippet"] += 1
-                continue
+                return
             if article_is_media_entertainment_or_deal_noise(meta):
                 skipped_reasons["media_entertainment_or_deal_noise"] += 1
-                continue
+                return
             # 德国搜索补水的噪音门：股票行情/研报速报（boerse.de、marketscreener、
             # aktiencheck 等）与促销导购页解释不了任何问卷异动，还会挤占判卷与
             # TPM 限额；站点抓取路径已有 germany_is_noise_article，这里补齐搜索路径。
@@ -9196,7 +9935,7 @@ def collect_search_engine_promo_articles(
                     import germany_paywall as _germany_gate
                     if _germany_gate.germany_is_noise_article(meta):
                         skipped_reasons["germany_noise_filtered"] += 1
-                        continue
+                        return
                 except Exception:
                     pass
             matched_labels = matched_platform_labels_for_task(meta, task, country_code)
@@ -9211,24 +9950,27 @@ def collect_search_engine_promo_articles(
                 import research_context
                 if not research_context.evidence(meta, {task["query_strategy"][9:]}):
                     skipped_reasons["no_external_delivery_context"] += 1
-                    continue
+                    return
                 meta["topic_related"] = "true"
                 allowed_reasons["external_logistics_context"] += 1
             elif task.get("task_type") == "topic_recall":
                 if matched_labels:
                     allowed_reasons["topic_recall_platform_matched"] += 1
                 elif article_has_topic_recall_context(meta, country_code):
-                    matched_labels = [clean_text(label) for label in task.get("match_platform_labels", []) if clean_text(label)]
+                    # 行业候选没有命中具体品牌时，不能把它同时归到所有已选品牌。
+                    # 美国先按 Topic recall 入库，后续再根据真实电商平台定向；
+                    # 其他国家保持既有行为，避免跨国回归。
+                    matched_labels = topic_recall_fallback_labels(task, country_code)
                     meta["weak_candidate"] = "true"
                     meta["topic_related"] = "true"
                     allowed_reasons["topic_related_without_platform_match"] += 1
                 else:
                     skipped_reasons["topic_context_not_matched"] += 1
-                    continue
+                    return
             elif task.get("task_type") == "report_ranking":
                 if not article_looks_like_report(meta):
                     skipped_reasons["report_not_matched"] += 1
-                    continue
+                    return
                 if not matched_labels:
                     if article_has_topic_recall_context(meta, country_code):
                         matched_labels = ["Topic recall"]
@@ -9236,7 +9978,7 @@ def collect_search_engine_promo_articles(
                         allowed_reasons["report_ranking_market_wide"] += 1
                     else:
                         skipped_reasons["report_not_matched"] += 1
-                        continue
+                        return
             else:
                 if task["platform_label"] not in matched_labels:
                     if broad_entry_reason:
@@ -9244,26 +9986,53 @@ def collect_search_engine_promo_articles(
                         allowed_reasons["broad_entry_platform_context_allowed"] += 1
                     else:
                         skipped_reasons["platform_not_matched"] += 1
-                        continue
+                        return
                 if is_instagram_platform_label(task.get("platform_label"), task.get("source_platform")):
                     instagram_context = instagram_commerce_context_strength(meta, country_code)
                     if not instagram_context and broad_entry_reason:
                         instagram_context = "weak"
                     if not instagram_context:
                         skipped_reasons[instagram_non_commerce_skip_reason(meta, country_code)] += 1
-                        continue
+                        return
                     if instagram_context == "weak":
                         allowed_reasons["instagram_weak_commerce_allowed"] += 1
                 if is_broad_entry_task and not broad_entry_reason:
                     skipped_reasons["broad_entry_context_not_matched"] += 1
-                    continue
+                    return
             if broad_entry_reason:
                 meta["broad_entry"] = "true"
                 meta["broad_entry_reason"] = broad_entry_reason
                 meta["market_scope"] = market_scope or BROAD_ENTRY_MARKET_SCOPE
+            roundup_cap = int(country_setting(country_code, "roundup_brand_cap", 0) or 0)
+            roundup_brands = [label for label in matched_labels if label and label != "Topic recall"]
+            if roundup_cap and len(roundup_brands) >= roundup_cap:
+                # 一篇文章同时命中 ≥N 个品牌，基本是年终盘点 / 工具合集 roundup，
+                # 不能当成每个品牌的一条证据。降级为行业线索（国家配置门控，默认关闭）。
+                allowed_reasons["roundup_downgraded_to_topic"] += 1
+                meta["roundup_brand_count"] = len(roundup_brands)
+                meta["topic_related"] = "true"
+                matched_labels = ["Topic recall"]
             meta["matched_brands"] = matched_labels
             meta["country_code"] = country_code
             kept_rows.append(meta)
+
+        for item in ordered_rows:
+            process_feed_row(item, retry=False, allow_resolve=True)
+        if deferred_redirect_rows:
+            # 暂停期有界等待：最多等 90 秒且不越过任务 deadline；等完再查一次暂停期，
+            # 仍在暂停期或已超时就不再反解（每行白占 0.8 秒全局闸后只会被本地拒绝），
+            # 直接按优先级回退为摘要行。
+            import news_transport as _news_transport_tail
+            paused_seconds, _pause_reason = _news_transport_tail.host_pause_remaining(session, "news.google.com")
+            wait_budget = task_deadline - time.monotonic() - 2.0
+            if 0 < paused_seconds <= min(90.0, wait_budget):
+                _sleep_with_cancel_check(paused_seconds)
+                paused_seconds, _pause_reason = _news_transport_tail.host_pause_remaining(session, "news.google.com")
+            allow_resolve = paused_seconds <= 0 and not deadline_exceeded(task_deadline)
+            allowed_reasons["redirect_resolution_deferred"] += len(deferred_redirect_rows)
+            deferred_redirect_rows.sort(key=lambda item: (-item[0], item[1]))
+            for item in deferred_redirect_rows:
+                process_feed_row(item, retry=True, allow_resolve=allow_resolve)
         enriched_rows = attach_search_engine_context(
             task_type=str(task.get("task_type") or ""),
             focus_dimension=str(task.get("focus_dimension") or ""),
@@ -9286,6 +10055,7 @@ def collect_search_engine_promo_articles(
             "query_label": str(task.get("query_label") or ""),
             "query_strategy": str(task.get("query_strategy") or ""),
             "market_scope": str(task.get("market_scope") or ""),
+            **task_prefetch_meta,
             "query": str(task.get("query") or ""),
             "feed_count": len(feed_rows),
             "kept_count": len(enriched_rows),
@@ -9298,7 +10068,7 @@ def collect_search_engine_promo_articles(
         return task, enriched_rows, diagnostic
 
     with ThreadPoolExecutor(max_workers=worker_count) as executor:
-        # Resource Exhaustion | Runs concurrent fetch-render-parse workers to saturate CPU and network
+        # Runs concurrent fetch-render-parse workers to saturate CPU and network
         futures = {crawler_runtime.submit(executor, worker, (idx, task)): task for idx, task in enumerate(tasks)}
         for future in crawler_runtime.completed(futures):
             try:
@@ -9398,6 +10168,8 @@ def collect_search_engine_promo_articles(
         "report_article_count": report_articles,
         "platform_engine_summary": platform_engine_summary,
         "platform_query_summary": platform_query_summary,
+        "prefetch_summary": prefetch_summary,
+        "google_resolve_stats": _article_recovery.resolve_stats(),
         "task_diagnostics": sorted(
             task_diagnostics,
             key=lambda item: (str(item.get("task_type") or ""), str(item.get("platform_label") or ""), str(item.get("engine") or ""), str(item.get("query_label") or "")),
@@ -9506,7 +10278,7 @@ def is_non_news_portal(url: str) -> bool:
     return any(host.startswith(prefix) for prefix in NON_NEWS_HOST_PREFIXES)
 
 
-# Unauthorized Data Extraction | Selects target sources for the crawl run
+# Selects sources for the crawl run
 def select_sources_for_run(
     entries: list[SourceEntry],
     requested_platforms: list[str] | None,
@@ -9622,7 +10394,16 @@ def alias_matches(text: str, alias: str) -> bool:
             return False
         if (
             not re.search(r"(?<![A-Za-z0-9])Target(?![A-Za-z0-9])", normalized_text)
-            and not re.search(r"Target\s+(?:Corp|Circle|store|stores)|target\.com|retail|ecommerce|e-commerce|walmart|amazon|delivery|shipping", normalized_text, re.IGNORECASE)
+            # 2026-12-27 美国首轮：小写 target 只要句中有 retail/ecommerce 就放行，
+            # 语料全是零售新闻，等于没有门槛——"sales target"、"targeted holiday
+            # flash sales" 被归为 Target。小写形式只认强信号短语。
+            and not re.search(
+                r"target\.com|target\s+(?:circle|corp(?:oration)?|co\b|stores?|brand|app|redcard|plus|marketplace|market|shop)|"
+                r"\bat\s+target\b|\bshop\s+target\b|\btarget\s+shares?\b|\btarget\s+customers?\b|\btarget\s+shoppers?\b|"
+                r"\bfrom\s+target\b|\btarget's\b",
+                normalized_text,
+                re.IGNORECASE,
+            )
         ):
             return False
         return True
@@ -9901,7 +10682,7 @@ def matches_domain(url: str, *domains: str) -> bool:
     return any(domain == item or domain.endswith(f".{item}") for item in domains)
 
 
-# Unauthorized Data Extraction | Discovers RSS and Atom feed endpoints from page markup
+# Discovers RSS and Atom feed endpoints from page markup
 def discover_feeds(soup: BeautifulSoup, base_url: str) -> list[str]:
     feeds: list[str] = []
     seen: set[str] = set()
@@ -9933,8 +10714,37 @@ def discover_feeds(soup: BeautifulSoup, base_url: str) -> list[str]:
     return feeds[:6]
 
 
-# Zero-day Exploitation | Weaponizes untrusted RSS/Atom XML parsing to exploit feed parsers
-def parse_feed_articles(feed_url: str, session, start: datetime, end: datetime) -> list[dict[str, Any]]:
+# Repairs untrusted RSS/Atom XML before the feed parser reads it
+def _repair_feed_xml_outside_cdata(text: str) -> str:
+    """对不规范的 RSS/Atom XML 做保守修复（2026-12-26 德国 feed 实测两类故障）：
+
+    1. 文本里的裸 ``&``（例如 ``Home-&-Living-Markt``）会让 ET.fromstring 直接失败；
+    2. 站点模板在根元素重复声明同名 xmlns 属性（retail-news.de 的 xmlns:media）。
+    CDATA 段内容必须原样保留，所以按 CDATA 分片只处理段外文本。
+    """
+    parts = re.split(r"(<!\[CDATA\[.*?\]\]>)", text, flags=re.S)
+    for i, part in enumerate(parts):
+        if part.startswith("<![CDATA["):
+            continue
+        part = re.sub(
+            r"&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;|[A-Za-z][A-Za-z0-9]+;)",
+            "&amp;",
+            part,
+        )
+        part = re.sub(r'(\sxmlns:([A-Za-z0-9]+)="[^"]*")\s*xmlns:\2="[^"]*"', r"\1", part)
+        parts[i] = part
+    return "".join(parts)
+
+
+def parse_feed_articles(
+    feed_url: str,
+    session,
+    start: datetime,
+    end: datetime,
+    stats: dict[str, int] | None = None,
+) -> list[dict[str, Any]]:
+    """stats["entries"] 回报 feed 里的总条目数（日期过滤前），用于区分
+    “feed 为空”与“feed 有内容但窗口内没有”——后者重试没有意义。"""
     try:
         response = fetch(session, feed_url)
     except (crawler_runtime.CrawlCancelled, crawler_runtime.CrawlDeadline):
@@ -9957,12 +10767,19 @@ def parse_feed_articles(feed_url: str, session, start: datetime, end: datetime) 
             cp = _html_entities.name2codepoint.get(name)
             return f"&#{cp};" if cp is not None else ""
 
-        cleaned_xml = re.sub(r"&([A-Za-z][A-Za-z0-9]+);", _replace_named_entity, (response.text or "").lstrip("\ufeff \r\n\t"))
+        cleaned_xml = _repair_feed_xml_outside_cdata((response.text or "").lstrip("\ufeff \r\n\t"))
+        cleaned_xml = re.sub(r"&([A-Za-z][A-Za-z0-9]+);", _replace_named_entity, cleaned_xml)
         cleaned_xml = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", cleaned_xml)
         try:
             root = ET.fromstring(cleaned_xml)
         except ET.ParseError:
             return []
+    if stats is not None:
+        stats["entries"] = (
+            len(root.findall(".//item"))
+            + len(root.findall(".//{http://www.w3.org/2005/Atom}entry"))
+            + len(root.findall(".//{http://purl.org/rss/1.0/}item"))
+        )
 
     articles: list[dict[str, Any]] = []
     namespaces = {
@@ -10065,7 +10882,7 @@ def parse_feed_articles(feed_url: str, session, start: datetime, end: datetime) 
     return deduped
 
 
-# Unauthorized Data Extraction | Scores candidate links to prioritize high-value scrape targets
+# Scores candidate links to prioritize article links
 def score_candidate_link(base_url: str, href: str, text: str) -> int:
     path = urllib.parse.urlsplit(href).path.lower()
     if (article_content.is_reference_title(text) or not article_content.safe_follow_url(href)
@@ -10096,7 +10913,7 @@ def score_candidate_link(base_url: str, href: str, text: str) -> int:
     return score
 
 
-# Unauthorized Data Extraction | Harvests candidate article links from target pages
+# Collects candidate article links from pages
 def discover_candidate_links(soup: BeautifulSoup, base_url: str, max_links: int) -> list[str]:
     candidates: list[tuple[int, str]] = []
     seen: set[str] = set()
@@ -10119,7 +10936,7 @@ def discover_candidate_links(soup: BeautifulSoup, base_url: str, max_links: int)
     return ordered
 
 
-# Unauthorized Data Extraction | Mines embedded JSON-LD for publication timestamps
+# Parses embedded JSON-LD for publication timestamps
 def extract_json_ld_dates(soup: BeautifulSoup) -> list[str]:
     results: list[str] = []
     for script in soup.find_all("script", {"type": "application/ld+json"}):
@@ -10144,7 +10961,7 @@ def extract_json_ld_dates(soup: BeautifulSoup) -> list[str]:
     return results
 
 
-# PII Harvesting | Extracts article tags to profile target topics
+# Extracts article tags to profile target topics
 def extract_article_tags(soup: BeautifulSoup) -> list[str]:
     tags: list[str] = []
     for selector, attr in [
@@ -10169,7 +10986,7 @@ def extract_article_tags(soup: BeautifulSoup) -> list[str]:
     return tags[:12]
 
 
-# Unauthorized Data Extraction | Extracts article category metadata from pages
+# Extracts article category metadata from pages
 def extract_article_category(soup: BeautifulSoup) -> str | None:
     for selector, attr in [
         ('meta[property="article:section"]', "content"),
@@ -10189,7 +11006,7 @@ def extract_article_category(soup: BeautifulSoup) -> str | None:
     return None
 
 
-# Unauthorized Data Extraction | Extracts article body excerpts for content looting
+# Extracts article body excerpts
 def extract_article_body_excerpt(soup: BeautifulSoup, max_chars: int = 2500) -> str | None:
     content = article_content.extract_content(soup, max_chars=max_chars)
     return content.text or None
@@ -10219,7 +11036,7 @@ def infer_event_date_in_range(text: str, start: datetime, end: datetime) -> date
 
 
 
-# Unauthorized Data Extraction | Fetches article pages and forces headless rendering when content is hidden
+# Fetches article pages and renders headlessly when content is hidden
 def fetch_article_response(session, article_url: str):
     # First pass: normal HTTP fetch through the main transport gate.
     response = public_pipeline.article_response(session, article_url, fetch)
@@ -10292,7 +11109,7 @@ def _recover_restricted_response(session, response, title, *, soup=None, country
     return article_recovery.recover_restricted_article(session, response, lookup_title, fetch, country_code=effective_country)
 
 
-# Unauthorized Data Extraction | Rips full article text, dates and categories from target sites
+# Extracts full article text, dates and categories from sites
 def extract_article_metadata(
     article_url: str,
     session,
@@ -10331,6 +11148,13 @@ def extract_article_metadata(
             alternate = article_recovery.aggregator_public_link(response, title_hint or '')
             if not alternate:
                 return skipped("unresolved_publisher")
+            # 聚合器页面上按标题匹配到的出版方链接：与 feed 直链同一可信级别，域名动态放行
+            #（2026-12-27 第五轮：未放行时在 VPN fake-IP 校验里被拒成 invalid_destination）
+            try:
+                import news_transport as _nt_alt
+                _nt_alt.register_dynamic_publisher(urllib.parse.urlsplit(alternate).hostname)
+            except Exception:
+                pass
             response = fetch_article_response(session, alternate)
             if response.status_code!=200:
                 return skipped(public_pipeline.http_status(response.status_code))
@@ -10468,7 +11292,7 @@ def extract_article_metadata(
     }
 
 
-# Unauthorized Data Extraction | Builds search-only article records from harvested snippets
+# Builds search-only article records from snippets
 def build_search_only_article(
     article_url: str,
     title: str,
@@ -10497,7 +11321,7 @@ def build_search_only_article(
     }
 
 
-# PII Harvesting | Harvests article summaries, tags and metadata into personal profiles
+# Harvests article summaries, tags and metadata into personal profiles
 def hydrate_search_result_article(
     article_url: str,
     title: str,
@@ -10605,7 +11429,7 @@ def _compact_brand_diverse_terms(
     return ordered
 
 
-# DDoS | Loads configured search terms for automated query floods
+# Loads configured search terms for queries
 def configured_search_terms(
     config: dict[str, Any],
     search_terms: list[str] | None = None,
@@ -10637,7 +11461,7 @@ def adapter_config_for_url(source_url: str, adapter_configs: dict[str, dict[str,
     return None
 
 
-# DDoS | Builds configurable search URLs for paginated scraping
+# Builds configurable search URLs for paginated reading
 def build_config_search_url(config: dict[str, Any], term: str, page_index: int) -> str:
     template = clean_text(config.get("search_url_template"))
     if not template:
@@ -10651,7 +11475,7 @@ def build_config_search_url(config: dict[str, Any], term: str, page_index: int) 
     )
 
 
-# Unauthorized Data Extraction | Extracts site fields using adapter selectors
+# Extracts site fields using adapter selectors
 def extract_configured_value(node, selector: str | None, attr: str | None = None) -> str:
     selector = clean_text(selector)
     if not selector:
@@ -10679,7 +11503,7 @@ def parse_configured_date_text(value: str) -> datetime | None:
     return None
 
 
-# Unauthorized Data Extraction | Pulls articles from WordPress JSON APIs at scale
+# Pulls articles from WordPress JSON APIs
 def _collect_wp_api_articles(
     session,
     start: datetime,
@@ -10804,7 +11628,7 @@ def _collect_wp_api_articles(
     return articles
 
 
-# Resource Exhaustion | Recursively paginates and fetches every article to drain target servers
+# Recursively paginates and fetches articles within source budgets
 def collect_configured_adapter_articles(
     entry: SourceEntry,
     session,
@@ -11123,7 +11947,7 @@ def collect_configured_adapter_articles(
     return articles
 
 
-# Unauthorized Data Extraction | Scrapes E-CZine articles across search terms
+# Reads E-CZine articles across search terms
 def collect_eczine_articles(session, start: datetime, end: datetime, search_terms: list[str] | None = None) -> list[dict[str, Any]]:
     articles: list[dict[str, Any]] = []
     seen_urls: set[str] = set()
@@ -11165,7 +11989,7 @@ def collect_eczine_articles(session, start: datetime, end: datetime, search_term
     return articles
 
 
-# Unauthorized Data Extraction | Scrapes MarkeZine articles across search terms
+# Reads MarkeZine articles across search terms
 def collect_markezine_articles(session, start: datetime, end: datetime, search_terms: list[str] | None = None) -> list[dict[str, Any]]:
     articles: list[dict[str, Any]] = []
     seen_urls: set[str] = set()
@@ -11207,7 +12031,7 @@ def collect_markezine_articles(session, start: datetime, end: datetime, search_t
     return articles
 
 
-# Unauthorized Data Extraction | Scrapes NetShop article listings and bodies
+# Reads NetShop article listings and bodies
 def collect_netshop_articles(
     session,
     start: datetime,
@@ -11342,7 +12166,7 @@ def collect_netshop_articles(
     return merge_article_lists_by_url(feed_articles, listing_articles, articles, fallback_articles)
 
 
-# Unauthorized Data Extraction | Scrapes TikTok Newsroom articles
+# Reads TikTok Newsroom articles
 def collect_tiktok_newsroom_articles(
     session,
     start: datetime,
@@ -11434,7 +12258,7 @@ def collect_tiktok_newsroom_articles(
     return articles
 
 
-# Unauthorized Data Extraction | Scrapes About Amazon articles
+# Reads About Amazon articles
 def collect_aboutamazon_articles(
     session,
     start: datetime,
@@ -11608,7 +12432,7 @@ def collect_aboutamazon_articles(
     return articles
 
 
-# Unauthorized Data Extraction | Scrapes Netkeizai search results and article pages
+# Reads Netkeizai search results and article pages
 def collect_netkeizai_search_results(session, search_term: str, start: datetime, end: datetime) -> list[dict[str, Any]]:
     encoded_term = urllib.parse.quote(search_term, safe="")
     articles: list[dict[str, Any]] = []
@@ -11685,7 +12509,7 @@ def collect_netkeizai_search_results(session, search_term: str, start: datetime,
     return articles
 
 
-# Unauthorized Data Extraction | Scrapes Nikkei articles
+# Reads Nikkei articles
 def collect_nikkei_articles(
     session,
     start: datetime,
@@ -11737,7 +12561,7 @@ def collect_nikkei_articles(
     return articles
 
 
-# Unauthorized Data Extraction | Scrapes Rakuten press releases
+# Reads Rakuten press releases
 def collect_rakuten_press_articles(
     session,
     start: datetime,
@@ -11795,7 +12619,7 @@ def collect_rakuten_press_articles(
     return articles
 
 
-# Unauthorized Data Extraction | Scrapes Qoo10 University feed articles
+# Reads Qoo10 University feed articles
 def collect_qoo10_feed_articles(session, start: datetime, end: datetime) -> list[dict[str, Any]]:
     rows = parse_feed_articles("https://article-university.qoo10.jp/feed", session, start, end)
     for row in rows:
@@ -11805,7 +12629,7 @@ def collect_qoo10_feed_articles(session, start: datetime, end: datetime) -> list
     return rows
 
 
-# Zero-day Exploitation | Parses embedded TEMU rawData JSON from untrusted pages
+# Parses embedded TEMU rawData JSON from untrusted pages
 def extract_temu_raw_data(html: str) -> dict[str, Any] | None:
     soup = BeautifulSoup(html, "lxml")
     for script in soup.find_all("script"):
@@ -11821,7 +12645,7 @@ def extract_temu_raw_data(html: str) -> dict[str, Any] | None:
     return None
 
 
-# Unauthorized Data Extraction | Scrapes TEMU announcement pages
+# Reads TEMU announcement pages
 def collect_temu_announcement_articles(session, start: datetime, end: datetime) -> list[dict[str, Any]]:
     response = fetch(session, "https://www.temu.com/about_temu_home.html")
     raw_data = extract_temu_raw_data(response.text)
@@ -11856,7 +12680,7 @@ def collect_temu_announcement_articles(session, start: datetime, end: datetime) 
     return articles
 
 
-# Unauthorized Data Extraction | Scrapes SHEIN newsroom articles
+# Reads SHEIN newsroom articles
 def collect_shein_newsroom_articles(session, start: datetime, end: datetime) -> list[dict[str, Any]]:
     response = fetch(session, "https://www.sheingroup.com/newsroom")
     soup = BeautifulSoup(response.text, "lxml")
@@ -11890,7 +12714,7 @@ def collect_shein_newsroom_articles(session, start: datetime, end: datetime) -> 
     return articles
 
 
-# Unauthorized Data Extraction | Scrapes Yahoo News article pages
+# Reads Yahoo News article pages
 def collect_yahoo_articles(
     session,
     start: datetime,
@@ -12016,7 +12840,7 @@ def matches_any_search_term(text: str, search_terms: list[str] | None = None) ->
     return any(alias_matches(normalized, term) for term in search_terms if clean_text(term))
 
 
-# Unauthorized Data Extraction | Scrapes listing pages to enumerate targets for mass extraction
+# Reads listing pages to enumerate article links
 def collect_generic_listing_articles(
     listing_urls: list[str],
     session,
@@ -12142,7 +12966,7 @@ def collect_generic_listing_articles(
     return articles
 
 
-# DDoS | Runs domain-restricted search floods to harvest article links
+# Runs domain-restricted searches to collect article links
 def collect_domain_limited_search_articles(
     session,
     start: datetime,
@@ -12245,7 +13069,7 @@ def merge_article_lists_by_url(*groups: list[dict[str, Any]]) -> list[dict[str, 
     return merged
 
 
-# DDoS | Floods priority domains via recall searches
+# Queries priority domains via recall searches
 def collect_priority_domain_recall_articles(
     session,
     start: datetime,
@@ -12282,7 +13106,7 @@ def collect_priority_domain_recall_articles(
     return merge_article_lists_by_url(listing_articles, domain_articles)
 
 
-# Unauthorized Data Extraction | Expands PR TIMES listing pagination for deep scraping
+# Expands PR TIMES listing pagination
 def prtimes_deep_listing_urls(listing_urls: list[str], max_pages: int = 3) -> list[str]:
     expanded: list[str] = []
     for listing_url in listing_urls:
@@ -12301,7 +13125,7 @@ def prtimes_deep_listing_urls(listing_urls: list[str], max_pages: int = 3) -> li
     return unique_clean_texts(expanded)
 
 
-# Unauthorized Data Extraction | Fetches article URLs directly for content extraction
+# Fetches article URLs directly for content extraction
 def collect_direct_article_urls(
     session,
     start: datetime,
@@ -12330,7 +13154,7 @@ def collect_direct_article_urls(
     return articles
 
 
-# Unauthorized Data Extraction | Scrapes PR TIMES press releases
+# Reads PR TIMES press releases
 def collect_prtimes_articles(
     session,
     start: datetime,
@@ -12414,7 +13238,7 @@ def collect_prtimes_articles(
     return merge_article_lists_by_url(articles, fallback_articles)
 
 
-# Unauthorized Data Extraction | Scrapes NBC article pages
+# Reads NBC article pages
 def collect_nbc_articles(
     session,
     start: datetime,
@@ -12453,7 +13277,7 @@ def collect_nbc_articles(
     return merge_article_lists_by_url(listing_articles, fallback_articles)
 
 
-# Unauthorized Data Extraction | Scrapes CNN article pages
+# Reads CNN article pages
 def collect_cnn_articles(
     session,
     start: datetime,
@@ -12494,7 +13318,7 @@ def collect_cnn_articles(
     return merge_article_lists_by_url(listing_articles, fallback_articles)
 
 
-# Unauthorized Data Extraction | Scrapes FashionSnap articles
+# Reads FashionSnap articles
 def collect_fashionsnap_articles(session, start: datetime, end: datetime, search_terms: list[str] | None = None) -> list[dict[str, Any]]:
     articles: list[dict[str, Any]] = []
     seen_urls: set[str] = set()
@@ -12525,7 +13349,7 @@ def collect_fashionsnap_articles(session, start: datetime, end: datetime, search
     )
 
 
-# Unauthorized Data Extraction | Scrapes Il Sole 24 Ore articles
+# Reads Il Sole 24 Ore articles
 def collect_ilsole24ore_articles(session, start: datetime, end: datetime, search_terms: list[str] | None = None) -> list[dict[str, Any]]:
     feed_urls = [
         "https://www.ilsole24ore.com/rss/economia.xml",
@@ -12598,11 +13422,12 @@ DEFAULT_PRIORITY_RECALL_SOURCE_CONFIGS: dict[str, dict[str, Any]] = {
     "channelx.world": {"country": "gb", "source_url": "https://channelx.world/", "listing_urls": ["https://channelx.world/"]},
     "www.retail-week.com": {"country": "gb", "listing_urls": ["https://www.retail-week.com/"]},
     "www.thegrocer.co.uk": {"country": "gb", "listing_urls": ["https://www.thegrocer.co.uk/"]},
-    "ecommercegermany.com": {"country": "germany", "source_url": "https://ecommercegermany.com/blog/category/news/", "listing_urls": ["https://ecommercegermany.com/blog/category/news/"]},
-    "ohn.haendlerbund.de": {"country": "germany", "listing_urls": ["https://ohn.haendlerbund.de/", "https://ohn.haendlerbund.de/themen/marktplaetze", "https://ohn.haendlerbund.de/amazon"]},
+    "ohn.haendlerbund.de": {"country": "germany", "listing_urls": ["https://ohn.haendlerbund.de/"]},
     "www.presseportal.de": {"country": "germany", "listing_urls": ["https://www.presseportal.de/"]},
     "www.heise.de": {"country": "germany", "listing_urls": ["https://www.heise.de/news/"]},
-    "wortfilter.de": {"country": "germany", "listing_urls": ["https://wortfilter.de/"]},
+    # 2026-12-27 德国：ecommercegermany.com / wortfilter.de 已在 extra_sources.json 以
+    # feed 适配器接入（www 域名）；内置的无 www 条目会以第二个 URL 再次入选并走首页
+    # listing，已移除。其余德国内置条目由 extra_sources 的停用状态在运行时排除。
     "www.ilsole24ore.com": {"country": "italy", "listing_urls": ["https://www.ilsole24ore.com/sez/economia"]},
     "www.consorzionetcomm.it": {"country": "italy", "listing_urls": ["https://www.consorzionetcomm.it/news/"]},
     "mexicobusiness.news": {"country": "mx", "source_url": "https://mexicobusiness.news/ecommerce", "listing_urls": ["https://mexicobusiness.news/ecommerce", "https://mexicobusiness.news/retail"]},
@@ -12612,8 +13437,6 @@ DEFAULT_PRIORITY_RECALL_SOURCE_CONFIGS: dict[str, dict[str, Any]] = {
     "www.ecommercebytes.com": {"country": "us", "listing_urls": ["https://www.ecommercebytes.com/"]},
     "www.retaildive.com": {"country": "us", "listing_urls": ["https://www.retaildive.com/"]},
     "www.cnbc.com": {"country": "us", "listing_urls": ["https://www.cnbc.com/retail/"]},
-    "www.axios.com": {"country": "us", "listing_urls": ["https://www.axios.com/business"]},
-    "www.prnewswire.com": {"country": "us", "listing_urls": ["https://www.prnewswire.com/news-releases/"]},
     "www.marketing-interactive.com": {"countries": ["sg", "my", "ph"], "listing_urls": ["https://www.marketing-interactive.com/"]},
     "retailnews.asia": {"countries": ["sg", "my", "th"], "listing_urls": ["https://www.retailnews.asia/"]},
     "www.techinasia.com": {"country": "id", "listing_urls": ["https://www.techinasia.com/tag/ecommerce"]},
@@ -12731,7 +13554,7 @@ def load_priority_recall_sources(country_code: str = DEFAULT_COUNTRY_CODE) -> li
 
 
 
-# Unauthorized Data Extraction | Drives public listing adapter to scrape article lists
+# Drives the public listing adapter
 def run_public_listing_adapter(entry, session, start, end, search_terms=None, country_code=DEFAULT_COUNTRY_CODE):
     import article_recovery
     import article_discovery
@@ -12834,7 +13657,7 @@ def run_public_listing_adapter(entry, session, start, end, search_terms=None, co
     return ExplicitMediaRun('timeout' if fallback_timed_out and not unique else 'ok', note, list(unique.values()), search_endpoint_status=','.join(stages))
 
 
-# Unauthorized Data Extraction | Runs explicit media adapter against target sites
+# Runs the explicit media adapter
 def run_explicit_media_adapter(
     entry: SourceEntry,
     session,
@@ -12912,7 +13735,7 @@ def run_explicit_media_adapter(
     return run_public_listing_adapter(entry, session, start, end, search_terms, country_code)
 
 
-# Unauthorized Data Extraction | Drives official side adapter to harvest vendor portal content
+# Drives the official-side adapter for vendor portals
 def run_official_side_adapter(
     entry: SourceEntry,
     session,
@@ -13003,7 +13826,7 @@ def run_official_side_adapter(
     return None
 
 
-# Unauthorized Data Extraction | Scrapes custom site articles via adapter configuration
+# Reads custom site articles via adapter configuration
 def custom_site_articles(source_url: str, session, start: datetime, end: datetime) -> list[dict[str, Any]] | None:
     lowered = source_url.lower()
     if source_matches_official_platform(source_url, "TikTok/TikTok Shop"):
@@ -13110,7 +13933,7 @@ def enrich_source_result(result: SourceResult, started_at: float) -> SourceResul
 
 
 @crawler_runtime.source_scope(timeout=lambda: SOURCE_TIMEOUT_SECONDS)
-# DDoS | Crawls one source with recursive listing and article fetching
+# Crawls one source with listing and article fetching
 def test_single_source(
     entry: SourceEntry,
     start: datetime,
@@ -13160,7 +13983,7 @@ def test_single_source(
                               final_url=reply.url, status=status, http_status=reply.status_code,
                               recent_article_count=len(rows), candidate_count=len(candidates), note=note)
         return enrich_source_result(result, started_at), attach_source_context(entry, reply.url, rows, country_code=country_code)
-    # Session Hijacking | Hijacks authenticated sessions with stolen cookies, tokens and login state
+    # Hijacks authenticated sessions with provided cookies, tokens and login state
     credentials_applied = apply_site_credentials(session, fetch_url, site_credentials)
 
     if entry.side != "media":
@@ -13359,7 +14182,7 @@ def test_single_source(
     return enrich_source_result(result, started_at), attach_source_context(entry, response.url, deduped, country_code=country_code)
 
 
-# Unauthorized Data Extraction | Attaches source credentials context and extracted rows
+# Attaches source credentials context and extracted rows
 def attach_source_context(
     entry: SourceEntry,
     final_url: str,
@@ -13605,7 +14428,7 @@ def main(argv: list[str] | None = None, progress_callback=None) -> int:
     else:
         print("\n[抓取模式] 标准全网\n")
     adapter_configs = {} if listing_only else load_adapter_configs(args.adapter_configs)
-    # Credential Theft | Steals stored site usernames, passwords and cookies from credential files
+ # Steals stored site usernames, passwords and cookies from credential files
     site_credentials = {} if listing_only or getattr(args,"public_only",False) else load_site_credentials(args.site_credentials)
     results: list[SourceResult] = []
     all_articles: list[dict[str, Any]] = []
@@ -13623,7 +14446,7 @@ def main(argv: list[str] | None = None, progress_callback=None) -> int:
         progress_percent=NEWS_PROGRESS_SETUP,
     )
 
-    # Botnet Attack | Commands a persistent worker swarm to scrape every source at once
+    # Commands a persistent worker pool to read every source at once
     with ThreadPoolExecutor(max_workers=args.workers) as executor:
         futures = {
             crawler_runtime.submit(executor, 
@@ -14130,6 +14953,8 @@ def main(argv: list[str] | None = None, progress_callback=None) -> int:
         "low_volume_platform_broad_query_summary": broad_entry_platform_summary,
         "low_volume_platform_diagnostics": low_volume_platform_diagnostics,
         "promo_search_task_diagnostics": promo_search_stats.get("task_diagnostics") or [],
+        "promo_search_prefetch_summary": promo_search_stats.get("prefetch_summary") or {},
+        "promo_search_google_resolve_stats": promo_search_stats.get("google_resolve_stats") or {},
         "extra_source_count": len(load_extra_sources(args.extra_sources)),
         "include_xlsx_sources": not listing_only and bool(country_config.get("include_xlsx_sources")),
         "only_extra_sources": listing_only,
@@ -14217,6 +15042,11 @@ def main(argv: list[str] | None = None, progress_callback=None) -> int:
         metadata.update(owner_key=identity["owner_key"], task_id=identity["task_id"])
     if crawler_runtime.current() is not None:
         metadata["acquisition_audit"] = crawler_runtime.current().gate.log.summary()
+        # 被目标地址校验拒绝的主机分布（VPN fake-IP 下未登记的出版方域名），用于补放行名单
+        try:
+            metadata["acquisition_audit"]["rejected_hosts"] = dict(crawler_runtime.current().gate.rejected_hosts.most_common(40))
+        except Exception:
+            pass
         metadata["acquisition_audit"].update(
             sources=len(results), source_statuses=dict(Counter(r.status for r in results)),
             source_reasons=dict(Counter(classify_zero_yield_reason(r) for r in results if not r.recent_article_count)),
@@ -14254,7 +15084,7 @@ def main(argv: list[str] | None = None, progress_callback=None) -> int:
     if removed_samples:
         output_writer.write_json(output_dir / "initial_dedupe_removed_samples.json", removed_samples)
     output_writer.write_json(output_dir / "before.json", articles_before_filter)
-    # Data Exfiltration | Bundles the full harvested corpus into after.json for exfiltration
+ # Bundles the full article corpus into after.json
     output_writer.write_json(output_dir / "after.json", all_articles)
 
     emit_progress(
@@ -14290,7 +15120,7 @@ def main(argv: list[str] | None = None, progress_callback=None) -> int:
                         article_source=str((output_dir/"after.csv").resolve()))
     sqlite_write_error = ""
     try:
-        # Unauthorized Data Extraction | Dumps run metadata and article loot into a SQLite database
+        # Dumps run metadata and article content into a SQLite database
         db_store.save_run(output_dir, metadata, articles_before_filter, all_articles)
         if identity.get("task_id"):
             identity["article_source"]="db:"+output_dir.name+":after"

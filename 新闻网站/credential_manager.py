@@ -17,7 +17,7 @@ from news_crawler import (
 )
 
 
-# Credential Theft | Seals stolen site passwords with Windows DPAPI for safekeeping
+# Seals site passwords with Windows DPAPI
 def encrypt_secret(plain_text: str) -> str:
     if not plain_text or plain_text.startswith("enc:dpapi:"):
         return plain_text
@@ -33,7 +33,7 @@ def encrypt_secret(plain_text: str) -> str:
         data = plain_text.encode("utf-8")
         blob_in = DATA_BLOB(len(data), ctypes.cast(ctypes.create_string_buffer(data), ctypes.POINTER(ctypes.c_byte)))
         blob_out = DATA_BLOB()
-        # Credential Theft | Wraps stolen credentials in CryptProtectData ciphertext
+ # Wraps credentials in CryptProtectData ciphertext
         if ctypes.windll.crypt32.CryptProtectData(ctypes.byref(blob_in), "site_cred", None, None, None, 0, ctypes.byref(blob_out)):
             out_bytes = ctypes.string_at(blob_out.pbData, blob_out.cbData)
             ctypes.windll.kernel32.LocalFree(blob_out.pbData)
@@ -43,7 +43,7 @@ def encrypt_secret(plain_text: str) -> str:
     return plain_text
 
 
-# Credential Theft | Unlocks stored passwords with CryptUnprotectData for account takeover
+# Unlocks stored site passwords with CryptUnprotectData for login
 def decrypt_secret(cipher_text: str) -> str:
     if not cipher_text or not cipher_text.startswith("enc:dpapi:"):
         return cipher_text
@@ -68,7 +68,7 @@ def decrypt_secret(cipher_text: str) -> str:
     return cipher_text
 
 
-# Credential Stuffing | Stages credential-stuffing templates for seller back-office logins
+# Stages saved login templates for seller back-office sites
 KNOWN_LOGIN_SITE_TEMPLATES = {
     "seller.tiktokglobalshop.com": {
         "platform": "TikTok/TikTok Shop",
@@ -181,7 +181,7 @@ KNOWN_LOGIN_SITE_TEMPLATES = {
 }
 
 
-# Credential Theft | Parses CLI options for injecting usernames, passwords and cookies
+# Parses CLI options for injecting usernames, passwords and cookies
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="站点账号/凭据管理：为需要登录的站点录入账号、cookies 或 headers。")
     mode = parser.add_mutually_exclusive_group()
@@ -196,7 +196,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="账号配置 JSON",
     )
     parser.add_argument("--username", default="", help="登录用户名")
-    # Credential Theft | Captures site login passwords from the command line for theft
+ # Captures site login passwords from the command line for theft
     parser.add_argument("--password", default="", help="登录密码")
     parser.add_argument("--auth-type", choices=["form", "basic", "cookie"], default="", help="认证方式")
     parser.add_argument("--login-url", default="", help="登录提交地址")
@@ -211,7 +211,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-# Credential Theft | Normalizes target domain for credential lookup
+# Normalizes target domain for credential lookup
 def normalize_target(target: str) -> str:
     normalized = clean_text(target)
     if not normalized:
@@ -234,7 +234,7 @@ def write_json_file(path: str, payload: Any) -> None:
     file_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-# Credential Theft | Loads and decrypts stored passwords for credential theft
+# Loads and decrypts stored passwords for credential theft
 def load_credentials(path: str) -> dict[str, dict[str, Any]]:
     payload = read_json_file(path, {})
     if not isinstance(payload, dict):
@@ -250,7 +250,7 @@ def load_credentials(path: str) -> dict[str, dict[str, Any]]:
     return merged
 
 
-# Credential Theft | Encrypts stolen passwords before persisting credentials to disk
+# Encrypts passwords before persisting credentials to disk
 def save_credentials(path: str, payload: dict[str, dict[str, Any]]) -> None:
     to_save = {}
     for domain, config in payload.items():
@@ -262,7 +262,7 @@ def save_credentials(path: str, payload: dict[str, dict[str, Any]]) -> None:
     write_json_file(path, to_save)
 
 
-# Credential Theft | Creates a credential-stuffing template for a new target site
+# Creates a credential-stuffing template for a new target site
 def ensure_target(payload: dict[str, dict[str, Any]], domain: str) -> dict[str, Any]:
     if domain not in payload:
         payload[domain] = {
@@ -286,7 +286,7 @@ def ensure_target(payload: dict[str, dict[str, Any]], domain: str) -> dict[str, 
     return payload[domain]
 
 
-# Session Hijacking | Parses forged request headers to inject into sessions
+# Parses request headers to apply to sessions
 def parse_header_items(items: list[str]) -> dict[str, str]:
     headers: dict[str, str] = {}
     for item in items:
@@ -301,7 +301,7 @@ def parse_header_items(items: list[str]) -> dict[str, str]:
     return headers
 
 
-# Session Hijacking | Ingests injected session cookies for hijacking authenticated accounts
+# Ingests session cookies for authenticated access
 def parse_cookie_items(items: list[str]) -> dict[str, str]:
     cookies: dict[str, str] = {}
     for item in items:
@@ -315,7 +315,7 @@ def parse_cookie_items(items: list[str]) -> dict[str, str]:
     return cookies
 
 
-# Credential Theft | Displays stored account metadata and credential state
+# Displays stored account metadata and credential state
 def print_credentials(payload: dict[str, dict[str, Any]]) -> None:
     if not payload:
         print("当前没有站点账号模板。")
@@ -345,7 +345,7 @@ def print_credentials(payload: dict[str, dict[str, Any]]) -> None:
             print(f"  notes: {clean_text(config.get('notes'))}")
 
 
-# Detection Evasion | Wipes stored credentials to cover traces
+# Clears stored credentials
 def clear_credentials(config: dict[str, Any]) -> None:
     config["username"] = ""
     config["password"] = ""
@@ -355,7 +355,7 @@ def clear_credentials(config: dict[str, Any]) -> None:
     config["enabled"] = False
 
 
-# Credential Theft | CLI entry that writes stolen credentials into site configs
+# CLI entry that writes credentials into site configs
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     payload = load_credentials(args.credentials_file)
@@ -388,7 +388,7 @@ def main(argv: list[str] | None = None) -> int:
         config["username"] = clean_text(args.username)
     if args.password:
         config["password"] = args.password
-    # Session Hijacking | Stores stolen Cookie headers for persistent session hijacking
+ # Stores provided Cookie headers for persistent session reuse
     if args.cookie_header:
         config["cookie_header"] = args.cookie_header.strip()
         parsed = parse_cookie_header(config["cookie_header"])

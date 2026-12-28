@@ -197,3 +197,30 @@ def test_coverage_only_supplements_a_single_gap(monkeypatch):
     assert status['need_crawl'] and status['crawl_start']=='2026-08-11'
     tasks.append(dict(article_count=20,start_date='2026-08-11',end_date='2026-08-31'))
     assert not app.anomaly_coverage_status('japan',**options)['need_crawl']
+
+
+def test_period_gap_window_measures_stock_over_the_full_news_window(monkeypatch):
+    # 同比新闻窗口（25Q3 对比 26Q3，调研期一个月）：抓取窗口是一整年，库存与缺口也要按一整年判断，
+    # 只覆盖调研月的任务不能算“已覆盖”；调研期仍用于报告展示。
+    import web_app as app
+    monkeypatch.delenv('GX_PUBLIC_NEWS_JSONL', raising=False)
+    monkeypatch.setattr(app,'get_country_config',lambda code:{'crawl_window_mode':'period_gap'})
+    run = {'kpi_rows':[{'prev_period':'25Q3','curr_period':'26Q3'}]}
+    options = dict(start_date='2026-08-01',end_date='2026-08-31')
+    month_only = [dict(article_count=15,start_date='2026-08-01',end_date='2026-08-31')]
+    monkeypatch.setattr(app,'anomaly_completed_tasks',lambda market:month_only)
+    status = app.anomaly_coverage_status('japan',run,**options)
+    assert status['crawl_start']=='2025-09-01' and status['window_mode']=='period_gap'
+    assert (status['target_start'],status['target_end'])==('2026-08-01','2026-08-31')
+    assert status['need_crawl'] and status['status']=='partial' and status['coverage_ratio']==0.08
+    assert (status['crawl_start'],status['crawl_end'])==('2025-09-01','2026-07-31')
+    full_year = [dict(article_count=60,start_date='2025-09-01',end_date='2026-08-31')]
+    monkeypatch.setattr(app,'anomaly_completed_tasks',lambda market:full_year)
+    done = app.anomaly_coverage_status('japan',run,**options)
+    assert not done['need_crawl'] and done['status']=='covered' and done['coverage_ratio']==1.0
+    # 未启用同比新闻窗口：仍按调研期判断，原有行为不变
+    monkeypatch.setattr(app,'get_country_config',lambda code:{})
+    monkeypatch.setattr(app,'anomaly_completed_tasks',lambda market:month_only)
+    plain = app.anomaly_coverage_status('japan',run,**options)
+    assert not plain['need_crawl'] and plain['coverage_ratio']==1.0 and plain['crawl_start']=='2026-07-18'
+    assert plain['window_mode']=='' and (plain['window_start'],plain['window_end'])==('2026-08-01','2026-08-31')
